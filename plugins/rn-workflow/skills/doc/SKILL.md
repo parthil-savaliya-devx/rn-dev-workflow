@@ -83,11 +83,12 @@ links, then these sections, always in this order:
 | Draft | questions are still being asked | the spec is created |
 | Approved | the developer approved the spec | the approver confirms (ask for **Approved by** — rule 5) |
 | Building | work has started | the first code change for it begins |
-| Shipped | merged | the developer confirms the PR is merged |
+| Shipped | the PR is raised | in the same turn the PR is opened — the PR's last commit, pushed, without asking; never a separate status-only PR |
 | Retired | removed or replaced | the developer confirms; link what replaced it |
 
 Every status change updates the spec header, the module README row, the `docs/modules/README.md` row and
-the Changelog — and, like every write, only after the developer confirms.
+the Changelog — and, like every write, only after the developer confirms. The one exception is
+**Shipped**, which is set with the PR, unasked.
 
 ## /doc:new — create a feature's docs
 
@@ -141,7 +142,8 @@ which `docs/modules/` changed, so broken docs never pile up.
 - **/feature** — Plan creates the feature's docs with the `/doc:new` flow (questions one at a time);
   Gate A is the spec approval (status → Approved, Approved by asked); Build sets Building and fills
   `build.md` (files, testIDs, plan checkboxes); QA fills Verification and the Proof column; Ship adds the
-  PR link and a Changelog row; after merge, the developer confirms and the status becomes Shipped.
+  PR link and a Changelog row and, in the same turn the PR is opened, sets **Shipped** (spec header, both
+  indexes, a Changelog row linking the PR) as that PR's last commit, without asking.
 - **/fix** — the bug goes in the affected feature's `spec.md` → **6. Bugs fixed** (what broke, root
   cause, fix, decided by, approved by, date, PR) plus a Changelog row. If the feature has no docs yet,
   ask whether to create them (via `/doc:new`) or record the fix only in the PR.

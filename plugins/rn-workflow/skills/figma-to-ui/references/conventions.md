@@ -9,52 +9,30 @@ two ever disagree, tech-dna wins and this file should be fixed.
 
 ---
 
-## 1. Theme-token mapping
+## 1. Sizes and colours
 
-The tables below are an **example scale** — `src/theme` in the project is the truth. Read it
-for the current token set before mapping. If you add a token (with the user's OK on a flagged
-gap), add it to the project's theme, not here.
+### Sizes — scale functions
 
-### Spacing
+Import: `import { horizontalScale, moderateScale, verticalScale } from '@/theme';`
 
-Import: `import { spacing } from '@/theme';`
+The Figma number goes in exactly as designed. There are no spacing or typography tokens (tech-dna §8).
 
-| Token             | px  |
-| ----------------- | --- |
-| `spacing.xs`      | 4   |
-| `spacing.sm`      | 8   |
-| `spacing.md`      | 12  |
-| `spacing.lg`      | 16  |
-| `spacing.xl`      | 20  |
-| `spacing.xxl`     | 24  |
-| `spacing.xxxl`    | 32  |
-| `spacing.huge`    | 40  |
-| `spacing.massive` | 48  |
+| Figma value                                             | Write                                             |
+| ------------------------------------------------------- | ------------------------------------------------- |
+| width, left/right, horizontal padding / margin / gap    | `horizontalScale(16)`                             |
+| height, top/bottom, vertical padding / margin / row gap | `verticalScale(24)`                               |
+| font size, line height, letter spacing                  | `moderateScale(14)`                               |
+| corner radius, icon size                                | `moderateScale(8)`                                |
+| 1px border                                              | `horizontalScale(1)`                              |
+| padding on a bordered box                               | `horizontalScale(12 - 1)` — subtract the border   |
+| `0`, percentages, `flex`, `aspectRatio`                 | as they are                                       |
 
-Use the token whose value **exactly** matches the Figma value. If none matches, raise a
-token-gap question (add a token, or use the exact value with a node-id comment) — never
-silently use the nearest token (tech-dna §9).
+Cite the node id in a comment beside the style. No constant block of Figma numbers at the top of a file.
 
-### Typography
+### Fonts
 
-Import: `import { typography } from '@/theme';`
-
-Spread the token into a style: `{ ...typography.body, color: colors.text }`. Weight comes from
-the token's font family — never set `fontWeight` (tech-dna §8b).
-
-| Token                  | Size | Line height | Use case                 |
-| ---------------------- | ---- | ----------- | ------------------------ |
-| `typography.h1`        | 32   | 40          | Page heading             |
-| `typography.h2`        | 24   | 32          | Section heading          |
-| `typography.h3`        | 20   | 28          | Sub heading              |
-| `typography.h4`        | 18   | 24          | Card heading             |
-| `typography.body`      | 16   | 24          | Body copy                |
-| `typography.bodySmall` | 14   | 20          | Secondary copy           |
-| `typography.caption`   | 12   | 16          | Captions, meta           |
-| `typography.label`     | 14   | 20          | Form labels, chips       |
-| `typography.button`    | 16   | 24          | Button / CTA label       |
-
-Brand tokens (your project's brand families and sizes) are added alongside these.
+`BaseText` takes the face as `weight` (a `fonts.*` key) and a `color` token; the caller's style carries
+the sizes. Never set `fontWeight` (tech-dna §8b).
 
 ### Colors
 
@@ -82,6 +60,7 @@ Import via `useThemeStyles` — access as `colors.<key>` inside the style factor
 **Color rules (binding):**
 
 - Components use theme tokens only — never a hex, `rgba()` or named colour in JSX/styles.
+- Match by hex, whatever Figma names the colour — one token per colour.
 - If a Figma color matches no token, flag it as a **token gap** and ask the user before
   proceeding. Do not invent a token or hardcode it in the component.
 - Alpha variants use `withAlpha(colors.<token>, 'AA')` from `@/utils`, so everything stays hex.
@@ -98,17 +77,18 @@ use a module-level `StyleSheet.create`. Never inline `style={{}}` literals.
 ```ts
 // src/components/<area>/MyComponent.tsx
 import { useThemeStyles } from '@/hooks';
-import { spacing, typography } from '@/theme';
+import { horizontalScale, moderateScale, verticalScale } from '@/theme';
 
 const useStyles = () =>
   useThemeStyles(({ colors }) => ({
     container: {
-      padding: spacing.lg,
+      paddingHorizontal: horizontalScale(16), // Figma 12:345
+      paddingVertical: verticalScale(12),
       backgroundColor: colors.background,
     },
     title: {
-      ...typography.h2,
-      color: colors.text,
+      fontSize: moderateScale(24),
+      lineHeight: moderateScale(32),
     },
   }));
 ```
@@ -139,7 +119,7 @@ const { colors } = useThemeValues();
 
 Build in this order. Each layer depends only on the layer above it.
 
-### Step 1 — Zod schema: `src/schemas/<area>.ts`
+### Step 1 — Zod schema: `src/schemas/<area>/<screen>.ts`
 
 Validates the **payload** the boundary fetcher returns (any response envelope is already
 unwrapped by the boundary — tech-dna §3, §20). Declare only the fields the app reads.
@@ -179,9 +159,9 @@ export type AreaSectionWire = z.infer<typeof areaSectionSchema>;
 export type AreaPageWire = z.infer<typeof areaPageSchema>;
 ```
 
-Add the schema to the `src/schemas/index.ts` barrel.
+Export it from `src/schemas/<area>/index.ts`; the layer's barrel re-exports each area folder.
 
-### Step 2 — Mapper: `src/mappers/map<Area>.ts`
+### Step 2 — Mapper: `src/mappers/<area>/map<Area>.ts`
 
 Pure functions. A `type → mapperFn` map, declared once — never a `switch`.
 
@@ -218,7 +198,7 @@ Rules:
 - Ids come from content, never from list position.
 - Mappers never import from `@/components` or `@/hooks`.
 
-Add the mapper to the `src/mappers/index.ts` barrel.
+Export it from `src/mappers/<area>/index.ts`.
 
 ### Step 3 — View-model types: `src/types/<area>.ts`
 
@@ -241,38 +221,34 @@ Add to the `src/types/index.ts` barrel.
 > (`compareAtPrice?: Money | null`), not required — the other screens would fail `tsc`. Default
 > the optional field in the mapper that owns the redesign.
 
-### Step 4 — Fetch function + hook: `src/hooks/fetch<Area>.ts` + `use<Area>.ts`
+### Step 4 — Fetcher + hook, one file: `src/hooks/<area>/use<Area>.ts`
 
 ```ts
-// src/hooks/fetchAreaSections.ts
+// src/hooks/area/useArea.ts
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { AREA_QUERY } from '@/graphql';
 import { mapArea } from '@/mappers';
 import { areaPageSchema } from '@/schemas';
 import { boundaryFetch, getConfig } from '@/services';
 import type { AreaSection } from '@/types';
 
-export async function fetchAreaSections(slug: string): Promise<AreaSection[]> {
+export const fetchAreaSections = async (slug: string, signal?: AbortSignal): Promise<AreaSection[]> => {
   const data = getConfig('USE_MOCK')
-    ? areaPageSchema.parse(require('@/mocks/area').areaFixtureMock) // lazy — not in release builds
-    : await boundaryFetch(AREA_QUERY, areaPageSchema, { slug });
+    ? areaPageSchema.parse(require('@/mocks/area/areaPage').areaFixtureMock) // lazy; Metro empties src/mocks in release builds
+    : await boundaryFetch(AREA_QUERY, areaPageSchema, { slug }, { signal });
   return mapArea(data);
-}
-```
+};
 
-```ts
-// src/hooks/useArea.ts
-import { useQuery } from '@tanstack/react-query';
-import { fetchAreaSections } from './fetchAreaSections';
-
-export const useArea = (slug: string) =>
-  useQuery({
+export const areaQueryOptions = (slug: string) =>
+  queryOptions({
     queryKey: ['area', slug], // namespaced key
-    queryFn: () => fetchAreaSections(slug),
+    queryFn: ({ signal }) => fetchAreaSections(slug, signal),
   });
+
+export const useArea = (slug: string) => useQuery(areaQueryOptions(slug));
 ```
 
-Add both to the `src/hooks/index.ts` barrel. (For a prefetch, share one query-options factory —
-tech-dna §4.)
+Export it from `src/hooks/<area>/index.ts`. A prefetch reuses `areaQueryOptions` (tech-dna §4).
 
 ### Step 5 — Section components: `src/components/<area>/<Kind>Section.tsx`
 
@@ -293,7 +269,7 @@ export const MyKindSection = ({ section }: MyKindSectionProps) => {
 
 - Every component is **presentation-only**: no fetch calls, no navigation calls outside CTA handlers.
 - CTA links go through the app's link handler (§5).
-- Check `src/components/core/` and `src/components/common/` first and reuse what exists — never a
+- Check `src/components/core/` first and reuse what exists — never a
   React Native primitive where the project has a component (tech-dna §1b).
 - Export all section components through the area barrel: `src/components/<area>/index.ts`.
 
@@ -314,7 +290,7 @@ Dispatch is `registry[section.kind]` — an O(1) map lookup. Never add a `switch
 always lives in `src/components/<area>/` next to its section components — the screen folder holds
 only the screen and its barrel (tech-dna §1b).
 
-### Step 7 — Fixture: `src/mocks/<area>.ts`
+### Step 7 — Fixture: `src/mocks/<area>/<area>Page.ts`
 
 ```ts
 // PROVISIONAL — reconcile with real contract   ← place at top in mock mode
@@ -331,17 +307,18 @@ export const areaFixtureMock = {
 
 - Fixtures are typed TypeScript modules, **not JSON**, shaped like the payload the schema parses.
 - The fixture must parse with the Zod schema without errors.
-- Fetchers load it lazily inside the `USE_MOCK` branch (tech-dna §1a).
+- Fetchers load it lazily inside the `USE_MOCK` branch (tech-dna §1a). The folder's `index.ts` stays
+  empty (`export {};`).
 
 ---
 
 ## 4. Reuse & components
 
-Before building anything, check `src/components/core/` and `src/components/common/` (tech-dna §1b).
+Before building anything, check `src/components/core/` (tech-dna §1b).
 If an existing component is close, **add a `variant` to it** — never a near-copy, and never an
 inline lookalike.
 
-### A shared card — `src/components/common/<Name>Card.tsx` (example)
+### A shared card — `src/components/core/<name>Card/<Name>Card.tsx` (example)
 
 ```tsx
 <ProductCard
@@ -356,14 +333,15 @@ inline lookalike.
 ### `Button` — `src/components/core/button/Button.tsx`
 
 ```tsx
-<Button
-  label={COPY.shopNow}    // copy from src/constants
-  onPress={handleCta}     // named handler
-  variant="filled"        // e.g. 'filled' | 'outlined' | 'text'
-/>
+<Button variant="filled" onPress={handleCta}>
+  <BaseText weight="brandMedium" color="textInverse" style={styles.ctaLabel}>
+    {COPY.shopNow}
+  </BaseText>
+</Button>
 ```
 
 - Height is padding-driven — no fixed `height`.
+- Content is `children`, never `label` / `icon` props. Cards, rows and icons use the shared `Pressable`.
 - If the design needs a style the button doesn't have (e.g. a small uppercase CTA), add a
   `variant` to `Button` — don't render an inline element instead.
 - Submit / pay / add buttons go through the shared double-tap guard (tech-dna §8).
@@ -393,11 +371,11 @@ first and keep all size/colour decisions inside the component.
 
 ```tsx
 // ✗ Wrong (except per-iteration callbacks)
-<Button onPress={() => navigate('Home')} />;
+<Button onPress={() => navigate('Details')}>…</Button>;
 
 // ✓ Correct
-const handleNavHome = useCallback(() => navigate('Home'), [navigate]);
-<Button onPress={handleNavHome} />;
+const handleDetails = useCallback(() => navigate('Details'), [navigate]);
+<Button onPress={handleDetails}>…</Button>;
 
 // ✓ Allowed exception: a per-iteration callback closing over the loop variable
 items.map(p => <ProductCard key={p.id} onPress={() => onSelect(p.id)} />);
@@ -414,7 +392,11 @@ parser and intent navigator** (tech-dna §10a), usually via a hook such as `useL
 export const MySection = ({ section }: MySectionProps) => {
   const handleLink = useLinkHandler();
   const handleCta = useCallback(() => handleLink(section.cta.url), [handleLink, section.cta.url]);
-  return <Button label={section.cta.label} onPress={handleCta} />;
+  return (
+    <Button onPress={handleCta}>
+      <BaseText color="textInverse">{section.cta.label}</BaseText>
+    </Button>
+  );
 };
 ```
 
@@ -442,11 +424,11 @@ Tests live in `__tests__/` mirroring `src/`. Every hook in `src/hooks/` and ever
 > mocks inside screen tests must be updated to the new shape. Run `yarn typecheck` early; it
 > surfaces every stale construction site at once.
 
-### Mapper test: `__tests__/mappers/map<Area>.test.ts`
+### Mapper test: `__tests__/mappers/<area>/map<Area>.test.ts`
 
 ```ts
 import { mapArea } from '@/mappers';
-import { areaFixtureMock } from '@/mocks/area';
+import { areaFixtureMock } from '@/mocks/area/areaPage';
 import { areaPageSchema } from '@/schemas';
 
 describe('mapArea', () => {
@@ -462,7 +444,7 @@ describe('mapArea', () => {
 });
 ```
 
-### Hook test: `__tests__/hooks/use<Area>.test.ts`
+### Hook test: `__tests__/hooks/<area>/use<Area>.test.ts`
 
 Use React Query's `renderHook` + a `QueryClientProvider` wrapper. The `USE_MOCK` path is the
 simplest to test: mock `getConfig` to return truthy. Mock at the boundary (the boundary fetcher)
@@ -505,10 +487,10 @@ inside the factory itself.
 - `@/...` path alias for all `src/` imports; every `src/` folder exports through its `index.ts` barrel.
 - TypeScript strict: no `any`; `type` not `interface`; no `enum`; components and hooks are arrow functions.
 - Colours: theme tokens only — hex (`#RRGGBB` / `#RRGGBBAA`), no `rgba()`, no named colours, no raw hex in components.
-- Figma values come from the node specs; exact token match or a flagged token gap — never the nearest token.
+- Figma values come from the node specs: sizes go into the scale functions as-is; colours match a token by hex or are a flagged gap — never the nearest token.
 - `map` over `switch` for kind/type dispatch.
 - Components are presentation-only: no fetch, no navigation outside CTA handlers.
-- Reuse `components/core/` and `components/common/` before any React Native primitive (shared `Pressable`, `BaseText`, image component).
+- Reuse `components/core/` before any React Native primitive (shared `Pressable`, `BaseText`, image component).
 - Media: width from the screen, height from `aspectRatio`; images take `renderWidthDp`.
 - Bottom-pinned UI respects the safe-area inset (edge-to-edge, 3-button navigation); tappables have accessibility labels where the text isn't enough.
 - The `PROVISIONAL` banner (`// PROVISIONAL — reconcile with real contract`) goes at the

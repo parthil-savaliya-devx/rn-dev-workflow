@@ -2,7 +2,7 @@
 
 ## What this covers
 
-How day-to-day development is done in this repo with an AI coding agent (Claude Code) in a **consistent, reviewable** way: the canonical-patterns "genome", the two workflow commands (`/feature`, `/fix`), the feature docs (`docs/modules/`), the enforcement hooks, and the skills (`figma-to-ui`, `graphify`, `doc`, `store-submit`). The goal is that a feature written today and one written in three months read as if the same engineer wrote both — because both were written by copying the same documented patterns rather than improvising.
+How day-to-day development is done in this repo with an AI coding agent (Claude Code) in a **consistent, reviewable** way: the canonical-patterns "genome", the two workflow commands (`/feature`, `/fix`), the feature docs (`docs/modules/`), the enforcement hooks, and the skills (`figma-to-ui`, `graphify`, `doc`, `store-submit`, `device-qa`, `api-probe`). The goal is that a feature written today and one written in three months read as if the same engineer wrote both — because both were written by copying the same documented patterns rather than improvising.
 
 The machinery (commands, hooks, skills) is installed from the **`rn-workflow` plugin** (private `rn-dev-workflow` marketplace); the editable content (this file, `tech-dna.md`, `CLAUDE.md`, the doc templates) was scaffolded into this repo by `/init-dna` and is owned here. This is the process/tooling map. The patterns themselves live in [`../tech-dna.md`](../tech-dna.md); the non-negotiable rules index lives in [`../../CLAUDE.md`](../../CLAUDE.md) → **Hard Rules**.
 
@@ -15,8 +15,11 @@ The machinery (commands, hooks, skills) is installed from the **`rn-workflow` pl
 | **`/feature`** | `rn-workflow` plugin | End-to-end feature workflow: Plan → Build → QA & Verify → Ship → Compound, with three human gates. |
 | **`/fix`** | `rn-workflow` plugin | Bugfix workflow: repro-first → minimal diff → verify → PR. No feature ceremony. |
 | **Hooks** | `rn-workflow` plugin | Automatic guardrails the harness runs around tool calls (below). |
-| **Skills** | `rn-workflow` plugin | `figma-to-ui` (design → RN UI on the tech-DNA patterns), `graphify` (codebase knowledge graph), `doc` (feature docs) and `store-submit` (store submission review). |
+| **Skills** | `rn-workflow` plugin | `figma-to-ui` (design → RN UI on the tech-DNA patterns), `graphify` (codebase knowledge graph), `doc` (feature docs), `store-submit` (store submission review), `device-qa` (checking the real app from the terminal) and `api-probe` (proving fields against the live API). |
+| **Team and area rules** | `.claude/rules/` (owned here, if installed) | Short rules for structure, UI, testing, Figma, CMS, environment and team workflow. Most load only when a matching file is touched. |
 | **Feature docs** | `docs/modules/` (owned here) | One folder per feature: `spec.md` (questions & answers, decisions with who decided / approved / when, requirements, edge cases, bugs fixed, changelog) + `build.md` (design values, files, testIDs, plan, verification). Written by `/feature`, `/fix` and `/doc:new` · `/doc:update` · `/doc:check`. |
+| **Project checks** | repo root (owned here, if installed) | ESLint rules, the `src/` structure test, Jest and Metro setup, native config tests, CI, git hooks and the secret scan — installed group by group by `/init-dna`. |
+| **Code owners** | `.github/CODEOWNERS` (owned here, if set) | Who GitHub asks to review each PR. `/init-dna` asks for the names. |
 | **Settings** | `.claude/settings.json` (owned here) | Denies destructive git + asks before `.env` edits (merged in by `/init-dna`). |
 | **Memory + hookify** | Claude memory · `/hookify` | Where non-obvious discoveries and recurring-mistake preventions are captured. |
 
@@ -24,16 +27,16 @@ The machinery (commands, hooks, skills) is installed from the **`rn-workflow` pl
 
 ### The genome is the source of truth for "how"
 
-Every feature and every bugfix is written by **copying the patterns in `docs/tech-dna.md`** — the data pipeline (query → boundary fetch → Zod schema → mapper firewall → view-model → presentation), config-driven section rendering, Zustand+MMKV stores, token-only styling, and the rest. A task that needs a pattern with no precedent doesn't get an improvised one: the pattern is designed, approved (at the feature plan gate or flagged in the fix PR), and **added to `docs/tech-dna.md` in the same PR**. The DNA evolves deliberately; it is never bypassed.
+Every feature and every bugfix is written by **copying the patterns in `docs/tech-dna.md`** — the data pipeline (query → boundary fetch → Zod schema → mapper firewall → view-model → presentation), config-driven section rendering, Zustand+MMKV stores, token colours and scaled sizes, and the rest. A task that needs a pattern with no precedent doesn't get an improvised one: the pattern is designed, approved (at the feature plan gate or flagged in the fix PR), and **added to `docs/tech-dna.md` in the same PR**. The DNA evolves deliberately; it is never bypassed.
 
 ### `/feature` — five phases, three gates
 
 Run `/feature "<name>"` to build a feature in one session:
 
 1. **Plan** — explore read-only, pull Figma node specs (via the `figma-to-ui` skill), get the contract, ask the clarifying questions **one at a time, each with options**, and persist the feature's docs with the `doc` skill: `docs/modules/<module>/<feature>/spec.md` (what & why) + `build.md` (how). **▸ Gate A: spec approval** — the approver's name is recorded and the status becomes Approved.
-2. **Build** — logic-first TDD; the data path through the pipeline; token-only UI; a `testID` on every interactive/landmark element. **Nothing is committed** — the change stays uncommitted until Gate B.
+2. **Build** — logic-first TDD; the data path through the pipeline; token colours and scaled sizes; a `testID` on every interactive/landmark element. **Nothing is committed** — the change stays uncommitted until Gate B.
 3. **QA & Verify** (feature-scoped) — Jest+RTL branch/interaction tests, a green `yarn lint --max-warnings=0 && yarn typecheck && yarn test && yarn check:env`, driving the real app with a screenshot per designed state, a fresh-eyes review, and the docs diff. Device e2e is ask-first, scoped to the one feature spec, never automatic. **▸ Gate B: QA report + change approval — the commit gate.** The change is committed only after you approve it.
-4. **Ship** — after Gate B: push and open the PR with the evidence bundle. **▸ Gate C: PR review.**
+4. **Ship** — after Gate B: push and open the PR with the evidence bundle; the spec becomes **Shipped** as that PR's last commit. **▸ Gate C: PR review.**
 5. **Compound** — non-obvious discoveries → memory; recurring mistakes → a `/hookify` rule; new patterns → the DNA.
 
 ### `/fix` — repro-first, minimal diff
@@ -69,9 +72,9 @@ If the project wires its **own** copy of one of these hooks in `.claude/settings
 A rule is enforced at the earliest layer that can catch it:
 
 1. **The DNA + Hard Rules** — what the agent reads before writing.
-2. **ESLint / TypeScript** — most style/type rules; `post-edit.sh` applies eslint per edit.
+2. **ESLint / TypeScript / the structure test** — most style, type and folder rules; `post-edit.sh` applies eslint per edit.
 3. **The Stop hook** — changed-file tests must be green to finish.
-4. **husky pre-commit** — `lint-staged` (eslint + prettier) on staged files (if configured).
+4. **Git hooks and CI** (if installed) — `lint-staged` on commit, a secret scan on push, then every check again on the PR.
 5. **Human gates** — plan approval, QA report + commit approval (nothing is committed before a human approves it — tech-dna §17a), PR review.
 
 ## For a new developer

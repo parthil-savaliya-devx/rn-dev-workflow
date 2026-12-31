@@ -1,8 +1,8 @@
 ---
-description: 'Scaffold the tech-DNA docs (CLAUDE.md + docs/) and settings into the current project.'
+description: 'Set up a project — tech-DNA docs, settings, and (asked per group) lint rules, structure test, test setup, CI, git hooks and Claude rules, plus the code owners.'
 ---
 
-You are scaffolding the **rn-workflow tech-DNA** into the current project. The plugin ships the *machinery* (the `/feature`, `/fix` commands, the guardrail hooks, the `figma-to-ui`, `graphify`, `doc` and `store-submit` skills) — those are already active once the plugin is installed. This command copies in the *editable content* the project must own: `CLAUDE.md`, the `docs/` tree, and the project-level settings snippet.
+You are scaffolding the **rn-workflow tech-DNA** into the current project. The plugin ships the *machinery* (the `/feature`, `/fix` commands, the guardrail hooks, the `figma-to-ui`, `graphify`, `doc`, `store-submit`, `device-qa` and `api-probe` skills) — those are already active once the plugin is installed. This command copies in the *editable content* the project must own: `CLAUDE.md`, the `docs/` tree, the project-level settings snippet and — group by group, only on a yes — the ready-made project files that enforce the rules (lint, structure test, CI, git hooks, `.claude/rules/`).
 
 **Golden rule: never clobber.** This project may already have a `CLAUDE.md`, a `docs/` tree, or a `.claude/settings.json`. Copy-if-absent; for anything that already exists, report it and ask before overwriting or merging. The scaffold is a *starting point*, not a reset.
 
@@ -97,17 +97,96 @@ If a command has no equivalent at all (e.g. no `typecheck` script), list it and 
 
 The hooks don't depend on these names: they run the project's local `eslint` / `jest` binaries, and the learning hook recognises yarn / npm / pnpm and both `check:env` and `check-env`. This step keeps `/feature`, `/fix` and the docs pointing at commands that really exist.
 
-### 6. Report + hand off the placeholders
+### 6. Offer the ready-made project files, one group at a time
 
-Print a summary: files created, files skipped, the settings merge result. Then list the `<FILL IN …>` placeholders the user must complete — grep for them so the list is exact:
+They live in `${CLAUDE_PLUGIN_ROOT}/scaffold/project/<group>/`; each group folder mirrors the project root. Ask **one question per group** (Install / Skip), in this order, and finish a group before asking about the next. Say in one line what it adds.
+
+| Group | Adds | Also needed |
+| ----- | ---- | ----------- |
+| `lint-structure` | `.eslintrc.js` (raw sizes, colour codes, `ENV.*` and React Native's own `Pressable` fail lint), Prettier + EditorConfig, `src/theme/metrics.ts` (scale functions), `scripts/check-env-drift.js`, `__tests__/structure/srcLayout.test.js` | dev deps `eslint-plugin-import`, `eslint-import-resolver-typescript`, `babel-plugin-module-resolver`, `@babel/plugin-transform-export-namespace-from`; scripts `check:env` → `node scripts/check-env-drift.js`, `format`, `format:check`; the `@/` alias (below) |
+| `test-setup` | `jest.config.js`, `jest.setup.js` and `__mocks__/` for the baseline native libraries; `metro.config.js` that keeps `src/mocks/` out of release builds, with its test; native tests for backups and the light / portrait / iPhone locks; Android's backup rules file | dev dep `@testing-library/react-native`; the native settings in `${CLAUDE_PLUGIN_ROOT}/scaffold/project/native-setup.md` |
+| `claude-rules` | `.claude/rules/*.md` (structure, ui, testing, figma, cms, environment, workflow) and `.claude/claude-security-guidance.md` | — |
+| `git-hooks` + `secret-scan` | `.husky/pre-commit` (lint-staged), `.husky/pre-push` (gitleaks on the pushed commits), `.gitleaks.toml` | dev deps `husky`, `lint-staged`; a `lint-staged` block; `"postinstall": "husky"` for Yarn 2+ (it never runs `prepare`), `"prepare": "husky"` otherwise |
+| `ci` + `secret-scan` | GitHub Actions: lint, types, tests + coverage, Prettier, secret scan, dependency audit; SwiftLint + Detekt when native code changes | GitHub only; `.nvmrc`; scripts `typecheck`, `test:coverage`, `format:check`; a `coverageThreshold` in `jest.config.js` |
+| `figma` | `.mcp.json` — connects Claude to Figma for everyone who opens the project; each person signs in once with `/mcp` | designs in Figma. If `.mcp.json` exists, add only the `figma` entry and keep the rest |
+
+**Copying a group** (never overwrites):
 
 ```bash
-grep -rn "FILL IN" ./CLAUDE.md ./docs 2>/dev/null || echo "no FILL IN markers found"
+GROUP=lint-structure   # then secret-scan with git-hooks or ci
+SRC="${CLAUDE_PLUGIN_ROOT}/scaffold/project/$GROUP"
+find "$SRC" -type f | while IFS= read -r f; do
+  rel="${f#"$SRC"/}"
+  if [ ! -e "./$rel" ]; then
+    mkdir -p "./$(dirname "$rel")" && cp -p "$f" "./$rel" && echo "CREATE: $rel"
+  elif cmp -s "$f" "./$rel"; then echo "SAME: $rel"
+  else echo "DIFFERS (kept yours): $rel"; fi
+done
+```
+
+- **`DIFFERS`** — show the diff and ask: keep theirs, merge the workflow's rules in, or replace. A brand-new React Native app already has its own `.eslintrc.js`, `.prettierrc.js`, `jest.config.js` and `metro.config.js`; recommend *replace* there, *merge* anywhere else (never lose a project's own Metro or Jest settings).
+- **`package.json`, Babel, `tsconfig.json`, Jest** — show the exact additions, then ask before writing or installing. Add only what is missing; never change an existing script. Use the project's package manager.
+
+**What to add where** (only what is missing):
+
+```jsonc
+// package.json → scripts
+"format": "prettier --write --no-error-on-unmatched-pattern \"src/**/*.{ts,tsx,js,jsx,json,md}\" \"__tests__/**/*.{ts,tsx,js,jsx}\"",
+"format:check": "prettier --check --no-error-on-unmatched-pattern \"src/**/*.{ts,tsx,js,jsx,json,md}\" \"__tests__/**/*.{ts,tsx,js,jsx}\"",
+"test:coverage": "jest --coverage"
+// package.json → lint-staged
+"*.{ts,tsx,js,jsx}": ["eslint --fix", "prettier --write"], "*.{json,md}": ["prettier --write"]
+// tsconfig.json → compilerOptions
+"paths": { "@/*": ["./src/*"] }
+```
+
+```js
+// babel.config.js → plugins ('react-native-worklets/plugin', once installed, stays LAST)
+'@babel/plugin-transform-export-namespace-from', // zod 4 doesn't bundle without it
+['module-resolver', { root: ['./src'], alias: { '@': './src' } }]
+// jest.config.js — already in the test-setup group
+moduleNameMapper: { '^@/(.*)$': '<rootDir>/src/$1' },
+testPathIgnorePatterns: ['/node_modules/', '<rootDir>/.claude/'], // Claude Code worktrees hold copies of the tests
+modulePathIgnorePatterns: ['<rootDir>/.claude/'],
+```
+
+- **`.gitignore` must cover env files** — a new React Native app's doesn't: add `.env`, `.env.*`, `!.env.example`, plus `/coverage` and `graphify-out/` if missing. If a `.env` file is already tracked (`git ls-files '.env*'`), tell the user; don't untrack it yourself.
+- **npm needs `--` before a flag:** `npm run lint -- --max-warnings=0`. Without it npm drops the flag and warnings pass. Apply this in the CI files and in `CLAUDE.md` → Commands; `.husky/pre-commit` becomes `npx lint-staged`.
+- **`.nvmrc`** missing → offer to create it with the Node major the team uses (it must satisfy `engines.node`).
+
+**Then fit the group to the project:**
+
+- `lint-structure`: ask for the Figma frame size and set `guidelineBaseWidth` / `Height` in `metrics.ts` and the scale base in tech-dna §8. If `src/theme/index.ts` already exists, add the scale-function export to it. Add the project's existing feature areas to `AREAS`.
+- `test-setup`: ask **one question at a time** whether the app is light-only, portrait-only and iPhone-only, and set `LOCKS` in `lightPortraitLock.test.js` to match. Then follow `native-setup.md`: show each `ios/` / `android/` edit and apply it only on a yes. The native tests fail until those settings are in; if the user skips an edit, turn its lock off, or for backups say plainly that the test stays red. Fill the env keys in `jest.setup.js`. In an app that already has a root `__mocks__/` file for a library, keep theirs.
+- `ci`: ask which branches PRs target and set them in both workflows. Replace `yarn` with the project's package manager (and `--lockfile=yarn.lock` in the audit job). Set the coverage floor about two points under the measured value — ask first.
+- `claude-rules`: delete `cms.md` if nothing comes from a CMS (ask).
+
+**On a brand-new app,** the template's own files break the new rules: run `lint` with `--fix`, then change `__tests__/App.test.tsx` to named imports (`import { act, create } from 'react-test-renderer'`). Finish only when `lint --max-warnings=0`, `typecheck`, `test` and `format:check` all pass.
+
+**On a project that already has code, check before you finish.** Run `lint` and the structure test. If they fail on existing files, report the counts, change no app code, and ask: keep the check and fix the files later as separate work, or leave that check out. Never leave a failing CI gate behind without saying so.
+
+If a group is skipped, remove the claims it backs from `CLAUDE.md` and tech-dna ("ESLint fails both", "`srcLayout.test.js` fails CI") — show the edit first.
+
+**Code owners — always ask, but the answer is optional.** Ask *"Who is the code owner?"* (more than one is fine), with **Skip for now** as the last option. On skip, write no `CODEOWNERS` file and go on:
+
+1. Offer real GitHub usernames as the options. Read them with `gh api 'repos/{owner}/{repo}/collaborators' --jq '.[] | select(.permissions.push) | .login'`. If that fails (no `gh`, no remote, no access), ask the user to type the username. Never guess one from a git name or an email. A team is written `@org/team`.
+2. If there is more than one owner, ask whether they all own everything or one of them owns only the sensitive paths.
+3. Copy `code-owners/.github/CODEOWNERS`, replace every `__OWNERS__` with the answer (`@username`, separated by spaces), show the file, and write it on a yes. If the project already has a `CODEOWNERS` (root, `.github/` or `docs/`), show it and ask whether it is still right; never replace it unasked.
+4. Tell the user two things: the file only *requests* a review until **Require review from Code Owners** is on in the branch's protection rules, and nobody can approve their own PR — so with one owner, that owner's PRs need a second person.
+
+**Last question — companion plugins.** Offer to enable `pr-review-toolkit`, `commit-commands` and `security-guidance` (all `@claude-plugins-official`) for the team, by adding them to `enabledPlugins` in `.claude/settings.json`. They give `/feature` its review agents and commit commands, and `security-guidance` reads `.claude/claude-security-guidance.md`.
+
+### 7. Report + hand off the placeholders
+
+Print a summary: files created, files skipped, the settings merge result, which groups were installed or skipped, who the code owners are (or that this was skipped), and the result of the checks you ran. Then list the `<FILL IN …>` placeholders the user must complete — grep for them so the list is exact:
+
+```bash
+grep -rn "FILL IN" ./CLAUDE.md ./docs ./.claude/rules ./.github ./src/theme ./jest.setup.js 2>/dev/null || echo "no FILL IN markers found"
 ```
 
 Tell the user, in this order:
 
-1. **The machinery is already live** — `/rn-workflow:feature`, `/rn-workflow:fix`, the hooks, and the `figma-to-ui` / `graphify` / `doc` skills work now (the plugin is installed). Feature docs go in `docs/modules/` — `/feature` writes them, or start one with `/doc:new <module> <feature>`.
+1. **The machinery is already live** — `/rn-workflow:feature`, `/rn-workflow:fix`, the hooks, and the `figma-to-ui` / `graphify` / `doc` / `device-qa` / `api-probe` skills work now (the plugin is installed). Feature docs go in `docs/modules/` — `/feature` writes them, or start one with `/doc:new <module> <feature>`.
 2. **Fill the `<FILL IN>` slots** in `docs/tech-dna.md` and `CLAUDE.md` — the backend boundary, env keys, subsystem map, brand tokens, and any project-specific rules. The RN best-practice rules are already written; you tighten the project-specific parts.
 3. **Commands are mapped** — say which option from step 5 was applied (aliases added, or the project's names written into `CLAUDE.md` → Commands). The hooks use the project's local `eslint` / `jest` and no-op safely if either isn't installed.
 4. **Set up the doc index files** — `docs/decisions/README.md` and `docs/architecture/README.md` are seeded; add rows as you write ADRs / architecture docs.

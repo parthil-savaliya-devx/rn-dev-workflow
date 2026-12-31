@@ -1,0 +1,186 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main] # <FILL IN — the branches PRs target>
+  push:
+    branches: [main] # <FILL IN — the branches PRs target>
+
+# CIS GitHub 1.7.1 — least privilege at workflow level
+permissions: read-all
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: ESLint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: ./.github/actions/setup-node-deps
+      - run: yarn lint --max-warnings=0
+
+  typecheck:
+    name: TypeScript
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: ./.github/actions/setup-node-deps
+      - run: yarn typecheck
+
+  # Keep the job names: branch protection matches on them.
+  test:
+    name: Jest + Coverage
+    runs-on: ubuntu-24.04
+    # Safety net: a leaked timer can keep the job alive after "Ran all test
+    # suites" — fail at 20 min, not GitHub's 6-hour default.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: ./.github/actions/setup-node-deps
+      # Jest's compile cache. The first hash covers what changes HOW a file is
+      # compiled; the second is the source, so unchanged code saves no new copy.
+      - name: Restore Jest compile cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/jest
+          key: jest-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock', 'package-lock.json', '.nvmrc', 'babel.config.js', 'jest.config.js', 'tsconfig.json') }}-${{ hashFiles('src/**', '__tests__/**', '__mocks__/**', 'jest.setup.js') }}
+          restore-keys: |
+            jest-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock', 'package-lock.json', '.nvmrc', 'babel.config.js', 'jest.config.js', 'tsconfig.json') }}-
+      # Fails below the `coverageThreshold` floors in jest.config.js.
+      - name: Run tests
+        run: yarn test:coverage --ci --cacheDirectory="$HOME/.cache/jest"
+
+  format:
+    name: Prettier
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: ./.github/actions/setup-node-deps
+      - run: yarn format:check
+
+  secrets:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - name: Ensure jq (pinned + checksum-verified)
+        env:
+          JQ_VERSION: jq-1.8.1
+          JQ_SHA256: 020468de7539ce70ef1bceaf7cde2e8c4f2ca6c3afb84642aabc5c97d9fc2a0d
+        run: |
+          set -euo pipefail
+          if command -v jq >/dev/null 2>&1; then exit 0; fi
+          curl -sSfL -o jq \
+            "https://github.com/jqlang/jq/releases/download/${JQ_VERSION}/jq-linux-amd64"
+          echo "${JQ_SHA256}  jq" | sha256sum -c -
+          chmod +x jq
+          mkdir -p "${HOME}/.local/bin"
+          mv jq "${HOME}/.local/bin/jq"
+          echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
+      - name: Install gitleaks (pinned + checksum-verified)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          curl -sSfL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          chmod +x gitleaks
+          ./gitleaks version
+      - name: Scan tracked files for committed secrets
+        run: |
+          set -uo pipefail
+          if [ ! -f .gitleaks.toml ]; then
+            echo "::error::.gitleaks.toml is missing — refusing to scan under unknown rules"
+            exit 1
+          fi
+          rm -f gitleaks-report.json
+          set +e
+          ./gitleaks dir . --config .gitleaks.toml --redact --no-banner \
+            --report-format json --report-path gitleaks-report.json
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "No committed secrets found."
+            exit 0
+          fi
+          if [ ! -s gitleaks-report.json ]; then
+            echo "::error::gitleaks failed to run (exit $code) — no report was written"
+            exit 1
+          fi
+          found=$(jq 'length' gitleaks-report.json 2>/dev/null || echo "parse-error")
+          if [ "$found" = "parse-error" ]; then
+            echo "::error::gitleaks failed to run (exit $code) — the report is not valid JSON"
+            exit 1
+          fi
+          if [ "$found" -eq 0 ]; then
+            echo "::error::gitleaks exited $code but reported no findings — treat as a broken scan, not a clean one"
+            exit 1
+          fi
+          echo "::error::gitleaks found $found committed secret(s). Rotate the credential FIRST — it is in git history and rewriting the branch does not un-leak it — then remove it from the code:"
+          jq -r '.[] | "  \(.File):\(.StartLine)  [\(.RuleID)]"' gitleaks-report.json
+          echo "If this is a false positive, add a justified entry to .gitleaks.toml (see the header there) in the same PR."
+          exit 1
+
+  audit:
+    name: Dependency Audit (OSV)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - name: Ensure jq (pinned + checksum-verified)
+        env:
+          JQ_VERSION: jq-1.8.1
+          JQ_SHA256: 020468de7539ce70ef1bceaf7cde2e8c4f2ca6c3afb84642aabc5c97d9fc2a0d
+        run: |
+          set -euo pipefail
+          if command -v jq >/dev/null 2>&1; then exit 0; fi
+          curl -sSfL -o jq \
+            "https://github.com/jqlang/jq/releases/download/${JQ_VERSION}/jq-linux-amd64"
+          echo "${JQ_SHA256}  jq" | sha256sum -c -
+          chmod +x jq
+          mkdir -p "${HOME}/.local/bin"
+          mv jq "${HOME}/.local/bin/jq"
+          echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
+      - name: Install OSV-Scanner (pinned + checksum-verified)
+        env:
+          OSV_VERSION: v2.4.0
+          OSV_SHA256: 15314940c10d26af9c6649f150b8a47c1262e8fc7e17b1d1029b0e479e8ed8a0
+        run: |
+          set -euo pipefail
+          curl -sSfL -o osv-scanner \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SHA256}  osv-scanner" | sha256sum -c -
+          chmod +x osv-scanner
+      - name: Fail on high or critical CVE (CVSS >= 7.0) in the dependency tree
+        run: |
+          set -uo pipefail
+          set +e
+          ./osv-scanner scan source --lockfile=yarn.lock --format=json --output=osv-results.json
+          code=$?
+          set -e
+          if [ "$code" -gt 1 ]; then
+            echo "::error::OSV-Scanner failed to run (exit $code)"
+            exit 1
+          fi
+          jq -r '.results[]?.packages[]? | .package.name as $p | .groups[]?
+                 | select(.max_severity == null or .max_severity == "")
+                 | "::warning::\($p): \(.ids | join(", ")) has no CVSS score — review manually"' \
+            osv-results.json
+          high=$(jq -r '[.results[]?.packages[]?.groups[]? | .max_severity
+                        | select(. != null and . != "") | tonumber | select(. >= 7.0)] | length' \
+                 osv-results.json)
+          if [ "$high" -gt 0 ]; then
+            echo "::error::OSV-Scanner found $high high/critical (CVSS >= 7.0) advisory group(s) — bump the affected dep, pin via resolutions, or open an issue before merging:"
+            jq -r '.results[]?.packages[]? | .package.name as $p | .groups[]?
+                   | .max_severity as $s
+                   | select($s != null and $s != "" and ($s | tonumber) >= 7.0)
+                   | "  \($p): \(.ids | join(", ")) (CVSS \($s))"' \
+              osv-results.json
+            exit 1
+          fi
+          echo "No high/critical advisories (CVSS >= 7.0) in the dependency tree."

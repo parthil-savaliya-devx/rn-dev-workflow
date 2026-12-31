@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # auto-learn.sh — runs after Bash commands. Surfaces learning opportunities so a
-# non-obvious fix becomes a memory entry, a hookify rule or a tech-dna addition
+# non-obvious fix becomes a memory entry, a .claude/rules/ line, lint rule or hookify rule or a tech-dna addition
 # instead of being rediscovered (docs/tech-dna.md — Evolving the DNA).
 #
 # Wired to two events (hooks.json):
@@ -45,13 +45,13 @@ if [ "$EVENT" = "PostToolUseFailure" ]; then
   COUNT=$((ENV + TSC + LINT + TEST + NATIVE))
 
   if [ "$COUNT" -gt 1 ]; then
-    say "LEARNING OPPORTUNITY — a combined check (lint / typecheck / tests / env) failed. Once fixed: if the root cause was non-obvious, save it to persistent memory; if it reflects a convention, consider a docs/tech-dna.md addition or a hookify rule. Skip routine fixes."
+    say "LEARNING OPPORTUNITY — a combined check (lint / typecheck / tests / env) failed. Once fixed: if the root cause was non-obvious, save it to persistent memory; if it reflects a convention, consider a docs/tech-dna.md addition or a .claude/rules/ line, lint rule or hookify rule. Skip routine fixes."
   elif [ "$ENV" = 1 ]; then
     say "LEARNING OPPORTUNITY — env drift. A new key must land in the config-key declaration, ALL .env.* files incl .env.example, and the environments doc (docs/tech-dna.md — Environment & runtime config)."
   elif [ "$TSC" = 1 ]; then
     say "LEARNING OPPORTUNITY — typecheck failed. If the root cause is non-obvious (strict-mode quirk, Zod z.infer inference, a project-specific type pattern), save it to persistent memory. Skip routine fixes."
   elif [ "$LINT" = 1 ]; then
-    say "LEARNING OPPORTUNITY — lint failed. If the violation reflects a convention worth codifying, consider a docs/tech-dna.md addition or a hookify rule. Skip routine unused-import/order fixes."
+    say "LEARNING OPPORTUNITY — lint failed. If the violation reflects a convention worth codifying, consider a docs/tech-dna.md addition or a .claude/rules/ line, lint rule or hookify rule. Skip routine unused-import/order fixes."
   elif [ "$TEST" = 1 ]; then
     say "LEARNING OPPORTUNITY — tests failed. If the fix needed a non-obvious boundary mock or jest.setup pattern (mock-hoisting, barrel-path mocking, native-module mock), capture it in persistent memory so it is never rediscovered."
   elif [ "$NATIVE" = 1 ]; then
@@ -61,6 +61,6 @@ if [ "$EVENT" = "PostToolUseFailure" ]; then
 fi
 
 if [ "$EVENT" = "PostToolUse" ] && has "git commit"; then
-  say "Committed. If this session produced a non-obvious discovery (design node, API/contract quirk, test/type pattern) or a new canonical pattern, record it (persistent memory / hookify / docs/tech-dna.md / ADR) before finishing."
+  say "Committed. If this session produced a non-obvious discovery (design node, API/contract quirk, test/type pattern) or a new canonical pattern, record it (persistent memory / .claude/rules/ / docs/tech-dna.md / ADR) before finishing."
 fi
 exit 0

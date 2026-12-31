@@ -36,22 +36,21 @@ Everything lives under `src/`, and **every folder has a barrel `index.ts`** (mat
 ```
 src/
   components/
-    core/         app-agnostic building blocks, ONE FOLDER PER COMPONENT (§1b) — button/, pressable/, image/, sheet/, icon/ …
-    common/       app-level components shared by 2+ screens (BaseText, cards, rails)
+    core/         every shared component, ONE FOLDER PER COMPONENT (§1b) — baseText/, button/, pressable/, image/, sheet/, icon/, productCard/ …
     sections/     generic SectionList + SectionRegistry infra (screen-agnostic)
     <area>/       components used by one screen / feature area (cart/, home/, account/ …)
   screens/<Name>/ the screen file + barrel only (§7)
   navigation/     RootNavigator + typed ParamLists + link parser + intent queue
-  hooks/          query hooks + screen/behaviour hooks (every hook has a unit test — §14)
-  services/       boundary fetcher, queryClient, errors, ONE wrapper per third-party SDK (§25)
+  hooks/          shared/ + <area>/ (§1c) — query, screen and behaviour hooks (every hook has a unit test — §14)
+  services/       by job (§1c): boundary/ (fetcher, queryClient, errors) · device/ · app/ · api/ · analytics/ — ONE wrapper per third-party SDK (§25)
   store/          Zustand stores + MMKV storage adapter
-  schemas/        Zod wire-shape schemas (one file per area)
-  mappers/        wire→view-model mappers (the firewall — §3)
+  schemas/        shared/ + <area>/ — Zod wire-shape schemas
+  mappers/        shared/ + <area>/ — wire→view-model mappers (the firewall — §3)
   graphql/        queries/ mutations/ fragments/  (plain tagged template strings) — if GraphQL
-  utils/          pure functions (every util has a unit test — §14)
+  utils/          shared/ + <area>/ — pure functions (every util has a unit test — §14)
   constants/      static, no-API data + env/brand/config keys (§1a)
-  mocks/          wire-shape fixtures for the USE_MOCK offline/test path (§1a)
-  theme/          design tokens (colors, spacing, typography, fonts) — §8
+  mocks/          shared/ + <area>/ — wire-shape fixtures for the USE_MOCK offline/test path (§1a)
+  theme/          colour tokens, fonts, and the scale functions (metrics.ts) — §8
   types/          shared view-model + domain types
   assets/         images (WebP — §8a), fonts, svgs
 ```
@@ -68,7 +67,7 @@ Hardcoded data is **never inlined in a screen/component**. It lives in one of tw
 
 - **Genuinely static, no-API data → `src/constants/`.** Presentational data the backend will _never_ serve — category handles, support links, brand strings, size charts — is a typed constant, exported through the barrel and imported via `@/constants`. A magic string/array/number inline in JSX that represents such data is a defect — extract it. When a value later becomes contract-backed, its single home moves to the mapper/schema, not scattered call sites.
 - **Wire-shape fixtures for the offline/test path → `src/mocks/`.** Data that _stands in for a real API response_ (so the app runs with `USE_MOCK` on and tests never hit a live server) mirrors the exact wire shape, is **validated by the same Zod schema** as the live response, and lives in `src/mocks/`. Fetchers select it via `getConfig('USE_MOCK')` (§3). These are temporary stand-ins for a contract — not static constants.
-- **Fixtures stay out of the release build.** Metro does not tree-shake, so a top-level `import { xMock } from '@/mocks'` ships every fixture in every build. Load the fixture **inside** the `USE_MOCK` branch (an inline `require`), and have Metro resolve `src/mocks/**` to empty stubs for production builds. A production build never runs with `USE_MOCK` on.
+- **Fixtures stay out of the release build.** Metro does not tree-shake, so a top-level `import { xMock } from '@/mocks'` ships every fixture in every build. Load the fixture **inside** the `USE_MOCK` branch (an inline `require`), **and** have Metro resolve `src/mocks/**` to an empty module for production builds — the inline `require` alone still ships the fixture. `/init-dna` installs this in `metro.config.js`, with a test. A production build never runs with `USE_MOCK` on.
 - **Mocks never re-implement server logic** (filtering, sorting, paging maths) — unit-test the request builder instead (§3b).
 - **Never show made-up data as if it were real.** If the contract doesn't send a value, render nothing.
 
@@ -80,17 +79,17 @@ Rule of thumb: _"Will this ever come from the backend?"_ — **yes → a `src/mo
 
 | Kind | Path | Example |
 | ---- | ---- | ------- |
-| **Core** — app-agnostic building block, no business logic | `src/components/core/<name>/<Name>.tsx` + `index.ts` | `core/button/Button.tsx`, `core/pressable/Pressable.tsx`, `core/sheet/BottomSheet.tsx` |
-| **Common** — app-level component used by 2+ screens | `src/components/common/<Name>.tsx` | `common/BaseText.tsx`, `common/ProductCard.tsx` |
+| **Core** — every component used by 2+ screens, from building blocks to app-level pieces | `src/components/core/<name>/<Name>.tsx` + `index.ts` | `core/button/Button.tsx`, `core/baseText/BaseText.tsx`, `core/productCard/ProductCard.tsx` |
 | **Area** — used by one screen / feature area | `src/components/<area>/<Name>.tsx` + `index.ts` | `components/cart/CartFooter.tsx`, `components/home/HomeScreenSkeleton.tsx` |
 | **Screen** — the route component only | `src/screens/<Name>/<Name>Screen.tsx` + `index.ts` | `screens/Cart/CartScreen.tsx` |
 
 - **Every core component gets its own folder**, even when it is a single file: folder name in camelCase, file name in PascalCase matching its export, plus an `index.ts`. Its private sub-parts and helpers sit in the same folder (`core/button/ButtonBusyContent.tsx`). Icons live together in `core/icon/`.
 - **A screen folder holds only the screen and its barrel.** The screen composes hooks and components; it does not define reusable components inside its file. Its sections, rows, footers and skeletons go in `components/<area>/`, where `<area>` is the feature name in camelCase.
-- **Moving up:** an area component needed by a second screen moves to `common/`; anything with no app/business knowledge moves to `core/`. **Never import one area's component from another area** — promote it instead.
-- Every folder has an `index.ts` barrel; import through it (`@/components/core`, `@/components/cart`), except shared infrastructure (§1).
+- **Moving up:** an area component needed by a second screen moves to `core/<name>/`. There is no `common/` folder — one place to look before building something new. **Never import one area's component from another area** — promote it instead.
+- **Core components import each other, hooks, utils and services by leaf path** (`@/components/core/baseText`), never through a barrel that re-exports them (§1). Business logic stays in hooks and mappers, even for an app-level card.
+- Every folder has an `index.ts` barrel; screens and area components import through it (`@/components/core`, `@/components/cart`).
 
-**Reuse before writing (HARD RULE):** before building any UI, check `components/core/` and `components/common/` for an existing component, and use it. **Never use a React Native primitive when the project already has a component for that job.** Use a React Native primitive only when no project component exists — and if what you're building will be needed again, create it as a project component in the right folder (above) instead of styling the primitive inline.
+**Reuse before writing (HARD RULE):** before building any UI, check `components/core/` for an existing component, and use it. **Never use a React Native primitive when the project already has a component for that job.** Use a React Native primitive only when no project component exists — and if what you're building will be needed again, create it as a project component in the right folder (above) instead of styling the primitive inline.
 
 | Instead of (React Native) | Use the project component |
 | ------------------------- | ------------------------- |
@@ -106,6 +105,18 @@ Rule of thumb: _"Will this ever come from the backend?"_ — **yes → a `src/mo
 `<FILL IN — update this table as the project adds core components>`. Layout primitives with no project equivalent (`View`, `ScrollView`, `FlatList` where FlashList doesn't fit, `ActivityIndicator`) are used directly.
 
 - **Extend, don't duplicate:** if an existing component is close, add a `variant` (or a prop) to it — never create a near-copy. Callers pass a `variant`, not raw sizes or styles.
+- **Content is `children`**, not `label` / `icon` props — a `Button` holds whatever is put inside it (a `BaseText`, an icon).
+
+### 1c. Hooks, utils and services — grouped into subfolders (HARD RULE)
+
+- **`hooks/`, `utils/`, `mappers/`, `schemas/` and `mocks/`** hold `shared/` plus one folder per feature area, created when the area gets its first file. Only `index.ts` sits at their root.
+- **A file lives in the area that owns it.** Another area may borrow it, and it stays put. It moves to `shared/` only once `components/core`, `services/` or another shared file needs it, or when no one area owns it.
+- **`services/` is grouped by job**, not by screen: `boundary/` (fetchers, errors, auth session, `queryClient`), `device/` (Keychain, connectivity, location), `app/` (splash, error reporting), `api/` (writes that aren't React Query), `analytics/`.
+- **`constants/`, `store/` and `types/` stay flat** — one file per feature.
+- **One endpoint is one hook file** — fetcher, query options and hook together in `hooks/<area>/use<X>.ts`. One screen's flow is one hook. Extend the existing file for a job before adding a new one.
+- **Each subfolder has its own `index.ts`** and the layer's barrel re-exports them, so `@/hooks` never changes when a file moves. `src/mocks/` barrels stay empty (`export {};`) — fixtures are only `require`d inside the `USE_MOCK` branch (§1a).
+- **Tests mirror the folders:** `src/hooks/cart/useCart.ts` → `__tests__/hooks/cart/useCart.test.tsx`.
+- **Enforced by `__tests__/structure/srcLayout.test.js`** (installed by `/init-dna`): it fails on a file at a layer's root, an unknown area, a missing barrel, a hook or util without its test, an extra file in a screen folder, a wrong barrel import, or one area's components importing another's. A new area is added to its `AREAS` list on purpose.
 
 ## 2. Naming & TypeScript
 
@@ -198,7 +209,7 @@ Every screen's data follows the same one-way pipeline. Each stage has one job; *
 **The boundary fetcher** — one client for all app data. It times out, checks GraphQL errors before the schema, validates against a Zod schema, never leaks a query string into an error, and throws typed errors:
 
 ```ts
-// src/services/<boundary>Fetch.ts (shape — GraphQL flavour; REST sibling in §20)
+// src/services/boundary/<boundary>Fetch.ts (shape — GraphQL flavour; REST sibling in §20)
 const DEFAULT_TIMEOUT_MS = 15_000;
 const redact = (url: string) => url.split('?')[0]; // string split — never `new URL` (§22)
 
@@ -240,11 +251,11 @@ export async function boundaryFetch<S extends z.ZodType, V = Record<string, unkn
 **The fetcher** — mock-aware, returns a view-model. Copy-me shape for every screen fetcher:
 
 ```ts
-// src/hooks/fetchPageSections.ts
-export async function fetchPageSections(slug: string): Promise<HomeSection[]> {
+// src/hooks/home/useHomepage.ts — fetcher, query options and hook in one file (§1c)
+export async function fetchPageSections(slug: string, signal?: AbortSignal): Promise<HomeSection[]> {
   const data = getConfig('USE_MOCK')
-    ? homePageSchema.parse(require('@/mocks/homePage').homePageMock) // lazy — not in release builds (§1a)
-    : await boundaryFetch(PAGE_SECTIONS_QUERY, homePageSchema, { slug });
+    ? homePageSchema.parse(require('@/mocks/home/homePage').homePageMock) // lazy — not in release builds (§1a)
+    : await boundaryFetch(PAGE_SECTIONS_QUERY, homePageSchema, { slug }, { signal });
   return mapHomepage(data); // firewall: wire → view-model
 }
 ```
@@ -252,7 +263,7 @@ export async function fetchPageSections(slug: string): Promise<HomeSection[]> {
 Rules — the boundary:
 
 - **Every fetch MUST pass a Zod schema.** The only visible opt-out is `z.unknown()` — its presence in a diff flags a deliberate skip for review.
-- Schemas validate the **wire shape** and live in `src/schemas/<area>.ts`. Wire types are exported from there (`z.infer`).
+- Schemas validate the **wire shape** and live in `src/schemas/<area>/`. Wire types are exported from there (`z.infer`).
 - **Schemas declare only the fields the app reads.** An unused required field can fail the whole response for no benefit. A field the backend hasn't shipped yet is `.nullish()`.
 - **Success is any 2xx** — check `response.ok`, never `status === 200` (POSTs often return 201).
 - **If the backend wraps responses** (`{ success, data, error }`), unwrap it once in the boundary (§20) — never in each fetcher — and check `success` **before** reading `data`. A failure response never resolves as success.
@@ -272,7 +283,7 @@ Rules — the mapper:
 
 If the boundary is GraphQL: all query/mutation text lives only under `src/graphql/` (`queries/`, `mutations/`, `fragments/`), as plain tagged template strings (`/* GraphQL */` for editor highlighting) — no Apollo, no codegen. Shared selections are **plain string constants** (`IMAGE_FIELDS`, `CARD_FIELDS`) interpolated into queries — **not** `fragment ... on Type` declarations (a wrong type name passes every offline test then 400s the whole live query). Add a real named fragment only for a verified, stable server type.
 
-- **One unknown field or argument rejects the whole operation** — and the mock path never sees it. Check every field against the live schema before selecting it. Declaring an upcoming field `.nullish()` in Zod is safe; **selecting** it in the query is not.
+- **One unknown field or argument rejects the whole operation** — and the mock path never sees it. Check every field against the live schema before selecting it. Use the `api-probe` skill. Declaring an upcoming field `.nullish()` in Zod is safe; **selecting** it in the query is not.
 
 ### 3b. Contracts & request building
 
@@ -295,7 +306,7 @@ If the boundary is GraphQL: all query/mutation text lives only under `src/graphq
   function homepageQueryOptions(slug: string) {
     return {
       queryKey: ['homepageByHandle', slug] as const,
-      queryFn: () => fetchPageSections(slug),
+      queryFn: ({ signal }) => fetchPageSections(slug, signal), // leaving the screen aborts the request
       staleTime: 60_000, // per-hook override of the 3min default
     };
   }
@@ -335,6 +346,9 @@ export const useAuthStore = create<AuthState>()(
       version: 1, // rule 3 — explicit from day one
       migrate: migrateAuthState, // rule 3 — (persisted, fromVersion) => current shape
       partialize: s => ({ isAuthenticated: s.isAuthenticated }), // rule 4 — allow-list
+      onRehydrateStorage: () => (_state, error) => {
+        if (error) recordNonFatal(error); // rule 5 — rehydrate() never rejects
+      },
     },
   ),
 );
@@ -346,6 +360,7 @@ export const useAuthStore = create<AuthState>()(
 2. Add `await useXStore.persist.rehydrate()` to the `Promise.all([...])` in `App.tsx`'s bootstrap effect. The render tree is gated on `storageReady` until all rehydrates resolve.
 3. **An explicit `version` from day one; bump it with a `migrate` whenever a saved field is removed, renamed or moved.** Zustand defaults `version` to `0`, so leaving it out still means version 0 — old saved data is merged in without any migration.
 4. **`partialize` is an explicit allow-list — never `state => ({ ...state })`.** Zustand merges saved data over current state, so a field you deleted from the code can come back from storage, and a spreading `partialize` saves it again on every change. No type or test catches this.
+5. **An `onRehydrateStorage` that records a read error.** `persist.rehydrate()` never rejects: without this callback a store that can't be read silently keeps its defaults.
 
 **Storage encryption (MMKV + Keychain):**
 
@@ -415,30 +430,43 @@ The app draws **edge-to-edge**: content goes under the status bar and the bottom
 
   ```tsx
   const { bottom } = useSafeAreaInsets();
-  const footer = useThemeStyles(() => ({ paddingBottom: Math.max(bottom, spacing.lg) }), [bottom]);
+  const footer = useThemeStyles(() => ({ paddingBottom: Math.max(bottom, verticalScale(16)) }), [bottom]);
   ```
 
   Put this in **one shared footer/sticky-bar component** so every screen behaves the same.
 - **Scrolling content** pads its **`contentContainerStyle`** (not the scroll view itself) by the bottom inset **plus the pinned bar's measured height** (read it with `onLayout` — never a hardcoded number, because the bar grows with large system text, §8c), so the last item can scroll fully into view above the navigation bar and above a sticky footer.
 - **Screens without a navigator header** (`headerShown: false`) handle `insets.top` themselves. If the app supports landscape, handle `left`/`right` insets too (notches and cutouts).
-- **Status bar icons must stay readable:** with a transparent status bar, set `barStyle` to contrast with the background behind it (`dark-content` on light screens, `light-content` on dark ones).
+- **Status bar icons must stay readable:** with a transparent status bar, set `barStyle` to contrast with the background behind it (`dark-content` on light screens, `light-content` on dark ones). **On iOS, React Native's `StatusBar` does nothing when view controllers own the status bar** (`UIViewControllerBasedStatusBarAppearance = YES`, the react-native-screens setup): set the native stack's `statusBarStyle` too.
 - **Inside an RN `Modal`, the app's insets don't apply** — the Modal is a separate window (§19).
 - **Keyboard + edge-to-edge** is handled by keyboard-controller (§18a), not `adjustResize`.
 - **Test every screen with a bottom element on:** Android gesture navigation, Android **3-button navigation**, an Android ≤ 14 device and an Android 15+ device, and an iPhone with a home indicator. Emulators on new Android versions can hide inset bugs — check on a real device.
 
 ## 8. Styling & theme
 
-- **Colours come ONLY from theme tokens — a colour literal in a screen/component is a defect (HARD RULE).** Never write a hex/`rgba()`/named colour in `src/screens/` or `src/components/`. Every colour is `colors.<token>` (via `useThemeStyles`). **Before adding a colour, find the existing token**; **only if none matches, add a new token** (hex-only, uppercase: `#RRGGBB`, or `#RRGGBBAA` for alpha — no `rgba()`, no named colours) with a comment citing its Figma source. Need alpha on an existing token? `withAlpha(colors.<token>, 'AA')` — never inline a literal. This includes scrims/overlays (use `colors.overlay` or add a scrim token). **One exception:** the app-level `ErrorBoundary` uses inline values, because it must render even if the theme fails (§13).
-- **Spacing & typography come from token sets**, not a scaling function: `spacing.*` and `typography.*` tokens. **There is no `moderateScale`/`horizontalScale` system — do not introduce one.**
-- **Fonts: weight is carried by the family, never `fontWeight`** (§8b). Never hardcode a font-family string — use the typography tokens.
-- **Prefer `BaseText` over raw `<Text>`** for themed copy — it takes a `variant` (typography token) + `color` (theme token). Drop to raw `<Text>` only where no theme styling applies.
+- **Colours come ONLY from theme tokens — a colour literal in a screen/component is a defect (HARD RULE).** Never write a hex/`rgba()`/named colour in `src/screens/` or `src/components/`. Every colour is `colors.<token>` (via `useThemeStyles`). **Before adding a colour, find the existing token by its hex**, whatever Figma names it — one token per colour; **only if none matches, add a new token** (hex-only, uppercase: `#RRGGBB`, or `#RRGGBBAA` for alpha — no `rgba()`, no named colours) with a comment citing its Figma source. Need alpha on an existing token? `withAlpha(colors.<token>, 'AA')` — never inline a literal. This includes scrims/overlays (use `colors.overlay` or add a scrim token). **One exception:** the app-level `ErrorBoundary` uses inline values, because it must render even if the theme fails (§13).
+- **Sizes go through the scale functions, never a raw number (HARD RULE).** Every size in a screen or component style uses `src/theme/metrics.ts` with the Figma value as designed — `horizontalScale(16)`, never `16`:
+
+  | Function | Use for |
+  | -------- | ------- |
+  | `horizontalScale(n)` | widths, left/right, horizontal margin / padding / gap |
+  | `verticalScale(n)` | heights, top/bottom, vertical margin / padding |
+  | `moderateScale(n)` | font size, line height, letter spacing, radii, icon sizes — grows half as fast as the layout |
+
+  `0`, percentages, `flex` and `aspectRatio` stay as they are. **There are no spacing or typography token sets.** ESLint fails a raw size in `src/components/` and `src/screens/`.
+- **The scale base is this project's Figma frame** (`guidelineBaseWidth` / `Height` in `metrics.ts`): `<FILL IN — e.g. 402 × 874>`. Set it before the first screen — a wrong base makes every size a few percent off, and changing it later moves every screen. A screen matches Figma exactly only on a phone of that size.
+- **The functions read the window when called.** A memoised style keeps its old value, so a screen that must follow a resize lists `useWindowDimensions()` values in its deps. **`useThemeStyles` rebuilds only on the deps you list** — a value the factory uses but you don't list (`insets.bottom`) leaves stale styles, with no lint warning.
+- **Fonts: weight is carried by the family, never `fontWeight`** (§8b). Never hardcode a font-family string — use `fonts.*` (`src/theme/fonts.ts`).
+- **Copy is always `BaseText`, never React Native's `<Text>`** — it takes a `weight` (a `fonts.*` key) + `color` (theme token); sizes come from the caller's `style`.
 
   ```tsx
-  <BaseText variant="brandBodySmall" color="textSecondary">{title}</BaseText>
+  const styles = useThemeStyles(() => ({
+    title: { fontSize: moderateScale(20), lineHeight: moderateScale(28) }, // Figma 12:345
+  }));
+  <BaseText weight="brandMedium" color="textPrimary" style={styles.title}>{title}</BaseText>
   ```
 
 - **Themed styles → `useThemeStyles`** (memoised style factory); truly static never-themed styles → module-level `StyleSheet.create`. Never inline `style={{}}` object literals; never anonymous functions in JSX props (except per-iteration list closures — §11).
-- **Every tappable uses the shared `Pressable`** (`@/components/core/pressable`) — React Native's own `Pressable` shows no pressed feedback, so the tap feels dead. The shared one is a drop-in with the same props that adds a pressed opacity and sets `accessibilityRole="button"` by default (§8c). **One exception:** a full-screen backdrop (the dimmed layer behind a sheet or dialog) uses React Native's `Pressable`, imported as `RNPressable` with a comment — a pressed opacity there would flash the whole screen.
+- **Every tappable uses the shared `Pressable`** (`@/components/core/pressable`) — React Native's own `Pressable` shows no pressed feedback, so the tap feels dead. The shared one is a drop-in with the same props that adds a pressed opacity and sets `accessibilityRole="button"` by default (§8c). **One exception:** a full-screen backdrop (the dimmed layer behind a sheet or dialog) uses React Native's `Pressable`, imported as `RNPressable` with a comment — a pressed opacity there would flash the whole screen. **A cell that becomes selected on its own tap** (a tab, a chip) turns the pressed opacity off once selected, or the new look appears dimmed for a moment.
 - **No double submits:** buttons that submit, pay, place an order or add something go through **one shared hook** that ignores repeat taps while the action is running (and the button shows busy). Not for steppers or toggles where repeated taps are intended — those use the per-item queue (§5).
 - **A busy button shows its spinner on top of the label**, keeping the label mounted but invisible — swapping the label for a spinner changes the button's size mid-tap.
 - **Sizing: prefer padding over fixed `width`/`height`** for content/text containers. Reserve explicit dimensions for media / known-aspect boxes.
@@ -469,13 +497,17 @@ Built into the shared components (`Pressable`, `Button`, `BottomSheet`, the toas
   - State goes in `accessibilityState` — `disabled`, `selected`, `checked`, `busy`, `expanded`.
   - `accessibilityHint` only when the result isn't obvious from the label.
 - **Touch targets are at least 44×44** (pt / dp). When the visual is smaller (a 20px icon), grow the tap area with `hitSlop` — never so far that it overlaps a neighbouring control.
+  - **A `hitSlop` stops at its parent's edges** — inside a tight row or list cell it is silently cut. Give the control or its parent real padding instead.
 - **Hide what's decorative:** decorative images, icons and background art get `aria-hidden` (or `accessibilityElementsHidden` on iOS + `importantForAccessibility="no-hide-descendants"` on Android), so the screen reader skips them. An image that carries meaning (a product photo) gets a short label.
 - **Announce changes the user can't see:** the toast host and important status changes (added to cart, an error, a price change) call `AccessibilityInfo.announceForAccessibility(message)` — or use `accessibilityLiveRegion="polite"` on Android.
 - **Sheets and modals keep the screen reader inside:** the panel sets `accessibilityViewIsModal` (iOS) so VoiceOver can't reach the screen behind; the backdrop is a button labelled "Close" (unless the sheet is blocking).
+- **Tab rows need different roles per platform:** `tabbar` + `button` on iOS, `tablist` + `tab` on Android. `tabbar` throws on Android, and VoiceOver reads a `tab` as plain text.
+- **`accessibilityLiveRegion` is Android-only.** On iOS announce the same message with `AccessibilityInfo` — never both on Android, or it is read twice.
 - **Large text (system font size):** many users set a big system font. Every screen must still work at the largest size — nothing cut off, overlapping or unreachable.
   - Never turn font scaling off for the whole app (`allowFontScaling={false}` everywhere is forbidden).
   - Text containers grow with their text — padding, never a fixed height (§8). Long text wraps, or uses `numberOfLines` with an ellipsis where the design truncates.
-  - Cap scaling with `maxFontSizeMultiplier` (around 1.3–1.5) **only** on elements with no room to grow — tab-bar labels, badges, small chips — and set it inside that component (e.g. a `BaseText` variant), not ad hoc on screens.
+  - **Side-by-side layouts stack past `fontScale` 1.5** (`useWindowDimensions().fontScale`). The stacked style sets `flexWrap: 'nowrap'`, or items wrap into columns off the screen.
+  - Cap scaling with `maxFontSizeMultiplier` (around 1.3–1.5) **only** on elements with no room to grow — tab-bar labels, badges, small chips — and set it inside that component (on its `BaseText`), not ad hoc on screens.
   - Anything whose size depends on its text (a pinned footer, a header) is measured with `onLayout`, never assumed to be a fixed height.
 - **Check every new screen on a real device:** with the screen reader on (TalkBack on Android, VoiceOver on iOS), reach and activate every control and hear sensible labels; then look at it at the largest system font size.
 
@@ -485,17 +517,18 @@ Figma-sourced UI is built from **node specs, never screenshots**. Before impleme
 
 1. Pull the exact specs for the **specific node** via the Figma MCP — `get_metadata` to find the node, then `get_design_context` — and use its exact values: font size / line-height, paddings, gaps, icon sizes, hex colours. Use the `figma-to-ui` skill.
 2. Screenshots are for layout comprehension only. A measurement read off a screenshot ("looks like 14px") is a defect waiting to ship.
-3. Never substitute the "nearest" token when the value differs — **add a token** or use the exact raw hex with a comment naming the node.
+3. **Figma sizes go into the scale functions as-is** (`horizontalScale(16)`) — never rounded to a neighbouring value. **Match a colour by its hex**; if no token has it, add one with a comment naming the node — never the "nearest" token.
 4. **Cite the node id in a style comment** so the next diff is verifiable.
 5. If a plan defers "exact styling to visual QA", that is a planning bug — specs are fetched **during** implementation.
-6. **Subtract the border from the padding** (`padding: spacing.md - 1` for a 1px border). Figma draws borders inside the box; React Native adds them outside the padding.
+6. **Subtract the border from the padding** (`padding: horizontalScale(12 - 1)` for a 12 padding with a 1px border). Figma draws borders inside the box; React Native adds them outside the padding.
 7. **Size image and video slots with `width` + `aspectRatio`**, never a fixed `height` — a fixed height stretches or crops when the screen width changes (§11a). Keep the Figma width/height in a comment as the fallback ratio.
 
 ## 10. Navigation (React Navigation v7)
 
 - **Structure:** a root native stack whose first screen is the tab navigator; detail screens are pushed on the root stack, so the tab bar hides automatically. Tab and stack routes need **different names**.
 - Route params typed in `src/navigation/types.ts`: `TabParamList`, `RootStackParamList`, and a flattened `AppParamList` (augments `ReactNavigation.RootParamList` so every `navigate(...)` stays typed).
-- **To open a tab from a pushed screen use `navigate('Tabs', { screen: 'X' })`.** The short `navigate('X')` type-checks but silently does nothing.
+- **To open a tab from a pushed screen use `popTo('Tabs', { screen: 'X' })`** or `navigate('Tabs', { screen: 'X' }, { pop: true })`. The short `navigate('X')` type-checks but silently does nothing, and without `pop` React Navigation 7 **pushes a second tab navigator** over the screen.
+- **A tab screen that resets when its tab is pressed** waits until it is focused: `tabPress` arrives while the screen is still hidden, and Android drops a scroll sent then.
 - **Finish a multi-screen flow (login, checkout, onboarding) with `CommonActions.reset`, not `replace`** — `replace` only swaps the top screen, so Back returns into the flow.
 
   ```ts
@@ -521,6 +554,7 @@ Figma-sourced UI is built from **node specs, never screenshots**. Before impleme
 - **Native setup that fails silently** (cold start still works, so QA misses it):
   - iOS: `AppDelegate` must forward `application(_:open:options:)` and `application(_:continue:restorationHandler:)` to `RCTLinkingManager`, or links tapped while the app is open do nothing.
   - Android: `launchMode="singleTask"` needs `onNewIntent` + `setIntent`, for the same reason.
+  - iOS apps that use a `SceneDelegate` receive links there, not in `AppDelegate` — forward them from the scene methods.
   - Android App Links: one wrong path makes the whole domain fail verification, and `assetlinks.json` needs the **Play App Signing** SHA-256 fingerprint (§21).
 - **Adding a link path is two edits:** the JS route map and the native config (Android manifest / iOS associated domains).
 - **Test links:** app closed, in background, and open × logged in and out × both platforms. Never test a universal link by tapping it inside your own app.
@@ -532,7 +566,7 @@ Figma-sourced UI is built from **node specs, never screenshots**. Before impleme
 - **Memory is mostly images.** A decoded image costs about `width_px × height_px × 4` bytes — a 1080×1350 photo is ~6 MB in memory whatever its file size. Request every image at the size it is shown (§11a), never larger.
 - **Never render all items of a long list** — use FlashList (virtualised), so only on-screen rows exist in memory.
 - **Unmount what isn't visible:** video, maps and camera views unmount when off-screen or when the app goes to the background; heavy hidden subtrees unmount instead of hiding.
-- **Keep the JS thread free during scrolling and screen transitions** — no heavy work, parsing or `setState` loops while the user scrolls; defer non-urgent work with `InteractionManager.runAfterInteractions`. Animations run on the UI thread (§11b).
+- **Keep the JS thread free during scrolling and screen transitions** — no heavy work, parsing or `setState` loops while the user scrolls; defer non-urgent work with `requestIdleCallback`. Animations run on the UI thread (§11b).
 - **Avoid effects that are expensive on weak GPUs** on scrolling surfaces (live blur, many large shadows) — measure them on a low-end device first.
 - **Don't keep growing:** going back and forth between screens must not raise memory each time. Cap screens that push copies of themselves (below).
 - _Optional:_ if a feature is heavy (autoplay video, rich animation), detect low-memory devices (`getTotalMemory()` from `react-native-device-info`) and turn the heavy part off there.
@@ -542,9 +576,11 @@ Figma-sourced UI is built from **node specs, never screenshots**. Before impleme
   - **Never put a vertical list (FlashList / FlatList) inside a vertical `ScrollView`** — it breaks virtualisation, so every row renders at once. Put content above or below the list in `ListHeaderComponent` / `ListFooterComponent`; if a page needs a long list, the page itself becomes the list. (A horizontal rail inside a vertical page is fine — different direction.)
   - **Keep rows light** — few nested views, small thumbnails, no heavy logic per row. If a big component is reused in a long list, make a slimmer row version of it.
   - **Stable keys:** every list has a `keyExtractor` from the item's id — never the index (an index is fine only for a fixed list that never changes, like skeleton placeholders). For mixed row types in FlashList, set `getItemType`. Check the FlashList major version: v1 needs `estimatedItemSize`; v2 doesn't use it.
-- **Taps feel instant:** keep the visible response immediate (pressed state, optimistic update, navigation), and start heavy non-visual work after the press has painted (`requestAnimationFrame` or `InteractionManager.runAfterInteractions`).
+  - **FlashList v2 keeps the first visible item in view when data changes.** A list that reorders or filters then scrolls on its own — pass `maintainVisibleContentPosition={{ disabled: true }}` there.
+  - **Android nested scrolling:** a horizontal list inside a horizontal list needs `nestedScrollEnabled` on the inner one.
+- **Taps feel instant:** keep the visible response immediate (pressed state, optimistic update, navigation), and start heavy non-visual work after the press has painted (`requestAnimationFrame` or `requestIdleCallback`).
 - **Module loading:** keep `inlineRequires: true` in the Metro config (the React Native CLI default — never turn it off), so modules load when first used. Module top levels have **no side effects** — no subscriptions, listeners, network calls or global changes — except the app entry `index.js` (crash reporter, background handlers). Creating a store, constant or `StyleSheet` at the top level is fine. _Optional:_ load big, rarely used screens lazily with React Navigation's `getComponent`.
-- **Long pages mount in stages:** render the first few sections, the rest after `InteractionManager.runAfterInteractions`.
+- **Long pages mount in stages:** render the first few sections, the rest on `requestIdleCallback`. **Never use `InteractionManager`** — React Native 0.87 removed it: it throws in development and is `undefined` in release.
 - Add `React.memo` **only for a measured rail/list re-render problem**, with a comment. Do not blanket-memo every component.
 - **No anonymous functions or fresh object/array literals in JSX props** — extract to `useCallback`/named handlers/`useMemo`. **Exception:** callbacks closing over a per-iteration variable in a list (`onPress={() => onSelect(v.id)}`). _If a project turns on React Compiler_ (record it in an ADR), follow the compiler's rules instead: it memoizes automatically, so don't add `useMemo` / `useCallback` by hand except for a stable effect dependency.
 - Keep `react-hooks/exhaustive-deps` ON.
@@ -580,6 +616,7 @@ Figma-sourced UI is built from **node specs, never screenshots**. Before impleme
    ```
 
 3. **Height always follows from `aspectRatio`** — never a fixed `height` on a media slot, and never measured at runtime from `Image.getSize` / `onLoad` (§7). Full-width media uses `width: '100%'` + `aspectRatio`.
+   A media slot that is a direct child of a wrapping row needs `alignItems: 'flex-start'` on the row, or it draws 0 tall on a device.
 4. **The same kind of card uses one shared ratio constant** (e.g. a `CARD_IMAGE_RATIO` in a metrics file), so every card of that kind lines up across screens.
 5. **Placeholders and skeletons use the same `width` + `aspectRatio`** as the real media, so nothing jumps when it loads.
 
@@ -601,6 +638,10 @@ Figma-sourced UI is built from **node specs, never screenshots**. Before impleme
 
 - **Call JS from a worklet with `scheduleOnRN`** (from `react-native-worklets`), not the deprecated `runOnJS`.
 - **Scroll-driven animation uses a Reanimated scroll handler**, never `setState` in `onScroll`. Animate transforms and opacity, not height.
+- **A scroll that must move with an animation runs on the UI thread** (Reanimated's `scrollTo`) — a JS `scrollTo` waits for the tap's re-render and trails behind on slow phones.
+- **Worklets call only worklets.** A plain JS function inside one (even `verticalScale`) throws on the device while Jest passes — compute the number outside.
+- **Fading a view whose children overlap** draws them darker mid-fade on Android: set `needsOffscreenAlphaCompositing` + `renderToHardwareTextureAndroid` during the fade.
+- **`react-native-worklets/plugin` is the LAST Babel plugin** — otherwise the app crashes at start-up while Jest passes.
 - **List reorder animation:** use `layout={LinearTransition}`, and the item `key` must be the item's id — with an index key nothing animates.
 - **Keep animation cheap for low-end phones:** animate only `transform` and `opacity` (never `width`, `height`, `top`, margins — those re-layout every frame); keep simple durations (~150–300 ms); don't run many animations at once in a list; stop animations when the component unmounts or goes off-screen, and never run an infinite animation on a hidden screen.
 - **Limits on low-end phones** (from the Reanimated team): keep **under ~100 animated components on screen at once on low-end Android** (~500 on iOS). Avoid reading `sharedValue.value` on the JS thread (in render or handlers) — it waits for the UI thread; read it inside worklets. An animated number (counter, price ticker) lives in a shared value shown through an animated text, not in React state updated every tick.
@@ -616,18 +657,20 @@ Figma-sourced UI is built from **node specs, never screenshots**. Before impleme
 ## 12. Environment & runtime config
 
 - `.env.<env>` per environment (gitignored) + `.env.example` (committed). `<FILL IN — your env names, e.g. .env.dev / .env.stage / .env.prod>`.
-- **Config is read ONLY via `getConfig(key)` (sync) / `useConfig(key)` (reactive) (HARD RULE).** `ENV` (from `@/constants`) is used only by the file that declares each key's default; `ENV.*` anywhere else is a defect (enforce with ESLint `no-restricted-syntax`). Never `Config.` directly.
+- **Config is read ONLY via `getConfig(key)` (sync) / `useConfig(key)` (reactive) (HARD RULE).** `src/constants/env.ts` is the only file that imports `react-native-config`; `src/constants/configKeys.ts` declares each key once with its type and default. `ENV.*` anywhere else is a defect, except `ENV.APP_ENV`, which is fixed at build time (ESLint enforces it). Never `Config.` directly.
 - **Read config when you need it, not at module load** — a value saved in a module-level `const` keeps the first value for the whole session.
 - **A new env key touches all of:** the key declaration in `src/constants/` + **every** `.env.*` including `.env.example`, then `yarn check:env`, then the environments doc. `check:env` also confirms each file's `APP_ENV` matches its filename.
 - **`.env` files are not secret.** `react-native-config` builds every key into the app binary, where anyone can read it. Deploy tokens and admin keys never go in `.env.*` — read them from CI at build time.
 - **Values that differ per platform get separate keys** (`X_ANDROID`, `X_IOS`), picked at runtime with `Platform.OS`.
 - **`react-native-config` reads values at native build time**, selected by the iOS scheme / Android flavour — always run via the yarn aliases (`yarn ios:dev`, `yarn android:dev`); a bare `run-ios` picks the first scheme alphabetically, which may be prod. Env changes need a native rebuild.
+- **A missing or unmapped env file can build cleanly and run as the wrong environment.** Make the native build fail when `.env.<env>` is absent (a `GradleException` guard on Android), and when adding an environment update the iOS scheme and Pod mapping too.
 - **Production builds never contain dev/staging endpoints** or an environment switcher.
 
 ### 12a. Remote config — _If your app uses remote config_
 
 - Read remote values through the same `getConfig`/`useConfig` accessor; the env value is the default.
 - **Never block the first screen waiting for a config fetch** — use the cached/default values and fetch in the background.
+- **Read a flag that picks a code path only after the SDK's first native reply** — before it, every key returns its in-app default, even values saved in an earlier session. Cap that wait (≈1.5 s).
 - **The default is what users get when config can't be fetched** — choose each default on purpose.
 - **Don't reject config keys you don't recognise** — older app versions will always see keys added for newer ones.
 - **Check any URL that comes from remote config** before using it (§22).
@@ -679,10 +722,13 @@ Figma-sourced UI is built from **node specs, never screenshots**. Before impleme
 - **Jest can't see everything.** It uses Node's `URL` (not React Native's), never fires `onLayout`/`measureInWindow`, treats `Platform.OS` as iOS, and ignores TypeScript errors. Check those things on a real device.
 - **A test must fail when the bug is put back** — otherwise it isn't testing anything.
 - **The full test run never uses `--passWithNoTests`**, so it can't pass with zero tests (a changed-files-only run may).
+- **Coverage has a floor** (`coverageThreshold` in `jest.config.js`), set about two points under the measured value. Raise it as coverage grows; never lower it to make a branch pass.
 - Raise Testing Library's `asyncUtilTimeout` (~15 s) and keep Jest's `testTimeout` higher (~30 s), so a slow test reports which query it was waiting on.
-- **Tab navigation tests assert the nested call** (`navigate('Tabs', { screen })`). Tests that render focus-aware components mock `useIsFocused`.
+- **Tab navigation tests assert the nested call** (`popTo('Tabs', { screen })`). Tests that render focus-aware components mock `useIsFocused`.
 - **Run date/time tests in more than one time zone.**
 - Add untranspiled ESM packages to `transformIgnorePatterns` or mock them; global mocks for reanimated / worklets / gesture-handler live in `__mocks__/`.
+- **Ready-made native mocks** come from `/init-dna` (`jest.setup.js` + root `__mocks__/`). A new native library gets its mock there, once, not in each test.
+- **Native settings that can vanish silently have a test that reads the native file** (`__tests__/native/`): backups, theme and rotation locks. Add one whenever a fix is a line in `ios/` or `android/` whose loss shows no error.
 - **End-to-end tests (optional, never a CI gate):** find elements by `testID` only and wait for conditions — no coordinates, no fixed sleeps.
 - **The green bar is `yarn lint --max-warnings=0 && yarn typecheck && yarn test`** — the flag matches CI, where a lint warning fails the build.
 
@@ -704,7 +750,7 @@ Update `docs/` in the same PR as the code — a reviewer reads the docs diff alo
 
 ## 16. Forbidden (lint / husky / convention enforce most)
 
-**Types & structure:** `any` / `as never` · deep relative imports instead of `@/` · a barrel import inside shared infrastructure (§1) · business logic in a screen · a second copy of a mechanism that already exists · a component defined inside a screen file · a core component as a loose file without its own folder · importing a component from another area's folder (promote it to `common/`) · **a React Native primitive where a project component exists** (§1b) · a near-copy of an existing component instead of a `variant` · `interface` (use `type`) · `enum` (use a union / `as const`) · `@ts-ignore` / `@ts-nocheck` · a non-null `!` · the `object` type · a fake id (`''` / `'0'` / `'-1'`) for a missing value · `||` for a default (use `??`) · a `.then` chain (use `async/await`) · independent awaits run one after another · `defaultProps` / `propTypes` · more than 5 positional parameters · a component or hook declared with `function` (use an arrow function) · `inlineRequires: false` · side effects at a module's top level (outside `index.js`) · a `useEffect` that copies props/state into state · a `useEffect` that performs a user action · an effect that adds a listener/timer without a cleanup · a component defined inside another component · an `exhaustive-deps` disable without a comment · reading a whole store or a broad Context where one value is needed (§2a).
+**Types & structure:** `any` / `as never` · deep relative imports instead of `@/` · a barrel import inside shared infrastructure (§1) · business logic in a screen · a second copy of a mechanism that already exists · a component defined inside a screen file · a core component as a loose file without its own folder · importing a component from another area's folder (promote it to `core/`) · a `components/common/` folder · a loose file at the root of `hooks/`, `utils/`, `mappers/`, `schemas/`, `mocks/` or `services/` (§1c) · **a React Native primitive where a project component exists** (§1b) · a near-copy of an existing component instead of a `variant` · `interface` (use `type`) · `enum` (use a union / `as const`) · `@ts-ignore` / `@ts-nocheck` · a non-null `!` · the `object` type · a fake id (`''` / `'0'` / `'-1'`) for a missing value · `||` for a default (use `??`) · a `.then` chain (use `async/await`) · independent awaits run one after another · `defaultProps` / `propTypes` · more than 5 positional parameters · a component or hook declared with `function` (use an arrow function) · `inlineRequires: false` · side effects at a module's top level (outside `index.js`) · a `useEffect` that copies props/state into state · a `useEffect` that performs a user action · an effect that adds a listener/timer without a cleanup · a component defined inside another component · an `exhaustive-deps` disable without a comment · reading a whole store or a broad Context where one value is needed (§2a).
 
 **Data:** a direct third-party call bypassing the data boundary · a fetch without a Zod schema · a request without a timeout · a query string in an error message · a `switch` for `kind`/type dispatch (use a map) · name-driven layout branching · `status === 200` as the success check · a hand-set `Content-Type` on `FormData` · a pagination loop without a cap · position-based ids · made-up data shown as real · **hardcoded static data inlined in a component instead of `src/constants/`, or an API stand-in outside `src/mocks/` (§1a)** · a top-level fixture import in a fetcher.
 
@@ -712,11 +758,11 @@ Update `docs/` in the same PR as the code — a reviewer reads the docs diff alo
 
 **Config & security:** `Config.` access, or `ENV.*` outside the key-declaration file (use `getConfig`/`useConfig`) · config read at module load · a secret in `.env.*` · `new URL()` for a security check · `endsWith('domain.com')` host matching · `Linking.openURL` outside `openExternal` · a WebView screen that takes a URL param · `console.log` in release builds.
 
-**UI:** **any colour literal (hex/`rgba()`/named) in a screen or component — colours come only from theme tokens; add a token if none fits (§8)** · `fontWeight` beside a brand family · a hardcoded font-family string · raw `<Text>` for themed copy where `BaseText` fits · a spacing/typography magic number instead of a token · `moderateScale`/metrics-scale helpers · Figma values read off a screenshot · `Image.getSize`/`onLoad`-driven layout · a fixed `height` on an image slot · inline `style={{}}` literals · anonymous functions in JSX props (except per-iteration list closures) · `map()`-in-`ScrollView` for dynamic lists · a vertical list inside a vertical `ScrollView` · an index as the key of a list whose items can change · a submit/pay/add button without the shared double-tap guard · an icon-only button without an `accessibilityLabel` · a touch target under 44×44 without `hitSlop` · `allowFontScaling={false}` across the app · a hardcoded height for anything that contains text · **`Pressable` from `react-native`** (use the shared one; only a full-screen backdrop may use `RNPressable`) · `TouchableOpacity` / `TouchableHighlight` · a one-sided dashed border · a PNG/JPEG for a new bundled image · an image without `renderWidthDp` · a hardcoded media `height` or size (use width + `aspectRatio`) · `Dimensions.get` at module level for layout (use `useWindowDimensions`) · a hardcoded status/navigation-bar height · a bottom-pinned control without the bottom safe-area inset · animating `width`/`height`/`top` (animate `transform`/`opacity`).
+**UI:** **any colour literal (hex/`rgba()`/named) in a screen or component — colours come only from theme tokens; add a token if none fits (§8)** · `fontWeight` beside a brand family · a hardcoded font-family string · React Native's `<Text>` outside `BaseText` · **a raw size number instead of `horizontalScale` / `verticalScale` / `moderateScale` (§8)** · a spacing or typography token set · Figma values read off a screenshot · `Image.getSize`/`onLoad`-driven layout · a fixed `height` on an image slot · inline `style={{}}` literals · anonymous functions in JSX props (except per-iteration list closures) · `map()`-in-`ScrollView` for dynamic lists · a vertical list inside a vertical `ScrollView` · an index as the key of a list whose items can change · a submit/pay/add button without the shared double-tap guard · an icon-only button without an `accessibilityLabel` · a touch target under 44×44 without `hitSlop` · `allowFontScaling={false}` across the app · a hardcoded height for anything that contains text · **`Pressable` from `react-native`** (use the shared one; only a full-screen backdrop may use `RNPressable`) · `TouchableOpacity` / `TouchableHighlight` · a one-sided dashed border · a PNG/JPEG for a new bundled image · an image without `renderWidthDp` · a hardcoded media `height` or size (use width + `aspectRatio`) · `Dimensions.get` at module level for layout (use `useWindowDimensions`) · a hardcoded status/navigation-bar height · a bottom-pinned control without the bottom safe-area inset · animating `width`/`height`/`top` (animate `transform`/`opacity`).
 
-**Motion & overlays:** **`Animated` from `react-native`** (`Animated.Value`, `Animated.timing`, `useNativeDriver`) · `runOnJS` (use `scheduleOnRN`) · an index as the `key` of an animated list item · **a hand-built `Modal` + animation for a bottom sheet** (use the shared shell — §19) · a gesture inside a `Modal` without its own `GestureHandlerRootView` · React Native's own `KeyboardAvoidingView` (use keyboard-controller's).
+**Motion & overlays:** **`Animated` from `react-native`** (`Animated.Value`, `Animated.timing`, `useNativeDriver`) · `runOnJS` (use `scheduleOnRN`) · `InteractionManager` (use `requestIdleCallback`) · an index as the `key` of an animated list item · **a hand-built `Modal` + animation for a bottom sheet** (use the shared shell — §19) · a gesture inside a `Modal` without its own `GestureHandlerRootView` · React Native's own `KeyboardAvoidingView` (use keyboard-controller's).
 
-**Navigation & media:** a bare `navigate('<TabRoute>')` from a pushed screen · `replace` to end a multi-screen flow · a video player in a list cell.
+**Navigation & media:** a bare `navigate('<TabRoute>')` from a pushed screen, or `navigate('Tabs', …)` without `{ pop: true }` · `replace` to end a multi-screen flow · a video player in a list cell.
 
 **Errors & process:** `Alert.alert` for routine feedback · empty `catch` / `.catch(()=>{})` / failure-hiding fallbacks · `new Promise(async …)` · a new hook/util without a unit test · weakening a test to force green · a dependency added without checking need and size (§25) · a React Native upgrade mixed with feature work · a commit made before human verification (§17a) · shipping code without its docs diff · hand-editing `project.pbxproj` (§21) · a release build that falls back to debug signing.
 
@@ -781,6 +827,9 @@ const validateAndSave = useCallback((onValid: (v: Values) => void) => {
 - **Gestures inside a `Modal` need their own `GestureHandlerRootView`** — without it they silently do nothing.
 - **A `Modal` covers everything**, including the app's toast — a modal that needs toasts renders its own toast host.
 - **Don't open a `Modal` on top of another `Modal`** — it's unreliable, especially on iOS. Change the content inside one modal instead.
+- **A sheet opened while another is still closing never appears on iOS** — queue it until the shell reports it has closed (`onClosed`).
+- **A `Modal` already visible on its first render** (cold start) can stay invisible on Android yet block every touch — start the slide from `onShow`.
+- **An app-wide block screen** (forced update, maintenance) is drawn in the main window, so every `Modal` must hide while it is up.
 
 **Bottom sheets — one shared `BottomSheet` shell (HARD RULE).** It provides the backdrop, the sliding panel, a header, a scrolling body and an optional footer. Each sheet only provides its content — never hand-build a `Modal` + animation per sheet.
 
@@ -862,6 +911,10 @@ export async function boundaryRestFetch<S extends z.ZodType>(
 - **Edge-to-edge is on** (`edgeToEdgeEnabled=true`) — every screen follows §7a; test with both gesture and 3-button navigation.
 - **Give dev/staging builds a different application id** (a suffix) so they can be installed next to the store app.
 - **Always test a release build before uploading** — some problems only appear in release.
+- **`MainActivity.onCreate` sets react-native-screens' `RNScreensFragmentFactory`** — without it the app crashes when Android recreates the activity (a font-size or display change). Normal testing never does that.
+- **An incomplete signing config produces an unsigned build, not an error** — make the release build fail when a credential is missing, and prefix the property names per project: `~/.gradle/gradle.properties` is shared by every app on the machine.
+- **One `google-services.json` per flavour**, in `android/app/src/<flavour>/` — _if your app uses Firebase_. A copy in `android/app/` is silently used by every flavour without its own, so test and production builds share one Firebase project. Git-ignore that path.
+- **Never set the native stack's `orientation` option in a portrait-only app** — react-native-screens then unlocks every screen that doesn't set it. Android 16+ ignores the lock on tablets and unfolded foldables.
 
 **iOS:**
 
@@ -878,9 +931,11 @@ export async function boundaryRestFetch<S extends z.ZodType>(
 - **Allowed-host checks match the exact host or a real subdomain** (`.yourdomain.com`) — `endsWith('yourdomain.com')` also accepts `evilyourdomain.com`. Require `https`.
 - **WebViews — _If your app uses WebView_:** allow only your trusted hosts (`originWhitelist` + `onShouldStartLoadWithRequest`), block `http`, file access and pop-up windows. On Android `onShouldStartLoadWithRequest` isn't called for the first page, so check the starting URL yourself. Never add `injectedJavaScript` or `onMessage` to a payment WebView.
 - **Network:** iOS `NSAllowsArbitraryLoads = false` (in extensions too); Android blocks cleartext traffic. If you use certificate pinning, ship a backup pin from day one.
-- **Never save or log passwords or tokens.** Release builds remove `console.log` / `info` / `debug` (keep `warn` and `error`). Never log full deep-link URLs or push tokens outside `__DEV__`.
+- **Never save or log passwords or tokens.** Release builds silence `console.log` / `info` / `debug` / `trace` **at runtime** (keep `warn` and `error`) in a file `index.js` imports first — not with `transform-remove-console`, which also deletes library error calls. Never log full deep-link URLs or push tokens outside `__DEV__`.
 - **Re-encode photos users upload** so location data (EXIF/GPS) is removed.
-- **Before merging:** run a secret scanner and a dependency vulnerability check that block the PR. Pin CI actions by commit SHA, and install with a frozen lockfile. `<FILL IN — your secret scanner and dependency scanner>`.
+- **No app data in backups or phone-to-phone transfers.** On Android 12+ `allowBackup="false"` isn't enough: add `android:dataExtractionRules` that excludes every domain from **both** `<cloud-backup>` and `<device-transfer>`. On iOS, mark the store's folder as excluded from backup.
+- **Before merging:** run a secret scanner and a dependency vulnerability check that block the PR. Pin CI actions by commit SHA, and install with a frozen lockfile. `/init-dna` can install this: gitleaks (CI + pre-push) and OSV-Scanner (blocks CVSS ≥ 7.0). An exception carries a reason and an expiry date.
+  CI scans a PR's final files, so a secret added and removed inside the PR passes there — only the pre-push hook checks each commit.
 - **When you force a sub-dependency version** (`resolutions`), write down why and when it can be removed.
 
 ## 23. Auth & session — `<DELETE if the app has no sign-in>`
@@ -901,6 +956,8 @@ export async function boundaryRestFetch<S extends z.ZodType>(
 - **Never save the answer; always read the current status** — the user can change it in Settings at any time.
 - **Denied but still askable → ask again; permanently denied → open Settings.**
 - **On Android 12+, request precise and approximate location together** — asking for precise alone is silently ignored.
+- **iOS permissions must be listed in the Podfile** (react-native-permissions' `setup_permissions`), then `pod install` — a missing one reports `unavailable`. **Android's check never reports "blocked"**; only a request does.
+- **Cancelling an async sequence settles its waits** — clearing only the timers leaves it "running" for the whole session.
 - **iOS tracking (ATT):** only if the app reads the advertising id; never ask during launch (it can't show then).
 - **Turn off third-party SDKs' automatic permission prompts** so your app decides when to ask. Fetch the push token only after notification permission is granted.
 - **Use the system photo picker** — it needs no permission.
@@ -921,12 +978,13 @@ export async function boundaryRestFetch<S extends z.ZodType>(
 - **Remove unused dependencies.** Native packages are linked into the app even when no code uses them, adding size and startup time. `npx depcheck` lists candidates — but confirm each one is really unused before removing it (it wrongly flags packages used only by Babel / Metro / Jest config or by native setup).
 - **Upgrade React Native on its own** — one version at a time, as its own release, never mixed with feature work or another big change. Use the React Native Upgrade Helper for the native file changes, upgrade matched libraries together (Reanimated + worklets, the React Navigation packages), rebuild native, and test a release build on both platforms. Expect more error reports right after an upgrade — newer versions surface errors older ones hid.
 - **Pin native libraries to exact versions.** Patch a dependency with `patch-package`, never by editing `node_modules`.
-- **Custom native modules** (only when no library does the job) use a TurboModule spec + codegen, wrapped in one `src/services/` file. Use `TurboModuleRegistry.get` (not `getEnforcing`) when the module might be missing on a platform, so the app doesn't crash on import.
+- **Custom native modules** (only when no library does the job) use a TurboModule spec + codegen, wrapped in one `src/services/` file. Use `TurboModuleRegistry.get` (not `getEnforcing`) when the module might be missing on a platform, so the app doesn't crash on import. Add the package to `MainApplication` by hand — nothing autolinks an in-app module, and on Android it is `null` otherwise.
 
 ## 26. App lifecycle
 
 - **Start-up order:** storage → restore saved state → (security / update checks) → app. If any start-up step fails, show an error screen — never a blank or frozen screen.
 - **Hide the splash screen when start-up has finished on every path** (app, error screen, block screen), not when navigation mounts.
+- **Android can recreate the activity inside the same JS runtime**, which shows the native splash again. Hide it whenever the app is ready, not once per launch.
 - **React StrictMode runs effects twice in development** — make every effect safe to run twice (it cleans up after itself, §2a). Work that must happen only once per app launch (SDK setup) goes in `index.js` or behind a module-level `didInit` flag inside a function called at start-up — not a ref inside a component.
 - **Ship a force-update check in your first release** — it's the only way to make the oldest builds update later. If the check fails, let the user in (fail open).
 - _If your app uses OTA updates:_ OTA can only change JavaScript — any native change needs a store release **and** a version bump on both platforms. OTA does nothing in debug builds, so test it on a release build.
@@ -965,7 +1023,7 @@ These show no error and break no test — the app "just doesn't work". Read the 
 - A disabled query never becomes "success"; "not loaded" shown as "empty" (§4).
 - Config read at module load keeps its first value all session (§12). Every `.env` value ships inside the app (§12).
 - R8 strips `BuildConfig` — env values are empty in release only (§21).
-- `navigate('<TabRoute>')` from a pushed screen does nothing (§10). `replace` leaves the flow one Back away (§10).
+- `navigate('<TabRoute>')` from a pushed screen does nothing, and `navigate('Tabs', …)` without `pop` stacks a second tab navigator (§10). `replace` leaves the flow one Back away (§10).
 - Deep links tapped while the app is open do nothing without the iOS/Android native setup (§10a). Opening your own domain loops back into the app (§10a).
 - Play re-signing breaks fingerprint-restricted services for store installs only (§21).
 - Gestures inside a `Modal` are dead without their own root; the app's safe-area insets don't apply inside a `Modal` — buttons end up under the 3-button bar (§19, §7a).
@@ -979,3 +1037,48 @@ These show no error and break no test — the app "just doesn't work". Read the 
 - `new Date('YYYY-MM-DD')` is UTC midnight (§2).
 - OTA does nothing in debug builds (§26).
 - A mock that does more than the real platform makes tests pass for a broken app (§14).
+- `InteractionManager` is gone from React Native 0.87 — `undefined` in release (§11).
+- The app crashes when Android recreates the activity without `RNScreensFragmentFactory` (§21).
+- `rehydrate()` never rejects — a store that can't be read quietly keeps its defaults (§5).
+- `useThemeStyles` ignores a value you didn't list as a dep (§8).
+- A `hitSlop` is cut at its parent's edges; `accessibilityRole="tabbar"` throws on Android (§8c).
+- A sheet opened while another closes never shows on iOS; a `Modal` visible on first render can be invisible on Android (§19).
+- FlashList v2 scrolls by itself when its items reorder (§11). A media slot in a wrapping row draws 0 tall (§11a).
+- A plain JS function called in a worklet, or Babel's worklets plugin not last, crashes only on a device (§11b).
+- `#00000000` counts as "no colour" on Android — hidden input text draws black. Use a transparent colour with non-zero RGB.
+- Android ignores a negative radial-gradient position and centres the gradient.
+- An SVG path with a bad `d` crashes on the device while Jest passes.
+- iOS's `StatusBar` component does nothing under view-controller-based appearance (§7a).
+- `allowBackup="false"` doesn't stop an Android 12+ device transfer (§22). `transform-remove-console` deletes library errors too (§22).
+- A missing iOS permission entry reports `unavailable`; an in-app native module not added to `MainApplication` is `null` (§24, §25).
+- The native splash comes back after an activity re-creation (§26).
+
+**Android drawing and touch**
+
+- A scroll view inside a `Pressable` / `Button` never scrolls on Android — the press takes the swipe.
+- Text sized to exactly its own width can lose its last word on Android. Leave slack.
+- Android clips letters below the line when the line height is tighter than the font. Draw that text with `overflow: 'visible'`.
+- An SVG line thinner than about 1 dp draws nothing on Android.
+- Toggling `opacity` on a layout-only view can crash Android ("The specified child already has a parent"). Set `collapsable={false}` on it.
+- An open Android `Modal` keeps the status-bar icons it opened with; a `StatusBar` inside it changes the window behind.
+- `translateX` and `rotateY` in one transform land in the wrong place on Android. Slide one view and tilt another inside it.
+
+**Layout and gestures**
+
+- A row of Figma widths that exactly fills the Figma frame can overflow a real phone. Size the stretchy part from the window.
+- Two grid items that fill a row exactly wrap to one per row through rounding. Round the item width down.
+- An overlay whose content has slid away still blocks touches. Set `pointerEvents="box-none"` on its frame.
+- A pan gesture's translation restarts at 0 in `onStart`. Choose the drag direction on the first non-zero `onUpdate`.
+- An SVG copied without its `fillRule` / `clipRule` fills its holes solid.
+
+**Data, builds and services**
+
+- Data cached per user that logout doesn't clear shows the last user's data to the next one (§23).
+- An image CDN may send WebP only when the request's `Accept` header asks for it. Native image loaders don't, so a small image arrives as a huge PNG.
+- A `google-services.json` in `android/app/` connects every flavour to one Firebase project (§21).
+- An OTA update with the wrong channel or app version is never delivered, with no error (§26).
+- An App Link that Android hasn't verified opens the browser instead of the app — check with `adb shell pm get-app-links <application id>`.
+- `PROVIDER_GOOGLE` on iOS shows Apple's map when the `react-native-maps/Google` pod is missing.
+- `zod` 4 needs `@babel/plugin-transform-export-namespace-from`: Jest passes, the bundle fails.
+- `react-native-asset` rewrites `Info.plist` and drops its comments — review the diff.
+- A CI `runs-on` label your organisation doesn't have leaves jobs "Queued" for ever.

@@ -8,7 +8,7 @@
 
 **Keep this file compact — it is loaded into every session.** New detail belongs in tech-dna, an ADR, or `docs/architecture/`, with at most a one-line pointer here. Add a line here only for a rule that must never be missed or a failure that is silent.
 
-Where to look: **patterns/how-to** → tech-dna · **why a choice was made** → `docs/decisions/` · **how a subsystem fits** → `docs/architecture/` · **a procedure** → `docs/runbooks/` · **what exists / where** → `graphify query "<question>"` (if the graph exists).
+Where to look: **patterns/how-to** → tech-dna · **why a choice was made** → `docs/decisions/` · **how a subsystem fits** → `docs/architecture/` · **a procedure** → `docs/runbooks/` · **team decisions and per-area rules** → `.claude/rules/` (if installed) · **what exists / where** → `graphify query "<question>"` (if the graph exists).
 
 ## Hard Rules
 
@@ -18,19 +18,20 @@ Where to look: **patterns/how-to** → tech-dna · **why a choice was made** →
 - **Ask, don't assume.** Anything unclear — requirement, design intent, API behaviour, edge case — STOP and ask the human, **one question at a time, each with options** (recommended first), waiting for each answer before the next. Build exactly to the answer. Never guess and build.
 - **Nothing without the developer's confirmation.** No doc, decision or code change is written until the developer has seen it and said yes. Every decision is recorded in the feature's `spec.md` with **who decided** (git name), **who approved** (asked) and **when** (`doc` skill).
 - **Human verification precedes every commit** (dna §17a). Change → green bar → drive the real app → present and wait → commit on approval → push only when the whole change is approved. Never commit as you go.
-- **Figma from node specs, never screenshots** (dna §9) — `get_metadata` → `get_design_context`, exact values, cite the node id in a comment (use the `figma-to-ui` skill). Never substitute the "nearest" token when the value differs.
-- **Styling** (dna §8): theme tokens first; **hex only** (`#RRGGBB`/`#RRGGBBAA`, `withAlpha`); `spacing.*` + `typography.*` tokens (no scaling helpers); **weight-by-family, never `fontWeight`**; prefer `BaseText`; no inline `style={{}}`; no anonymous fns in JSX props (except per-iteration list closures). A colour literal in a screen/component is a defect — add a token.
+- **Figma from node specs, never screenshots** (dna §9) — `get_metadata` → `get_design_context`, exact values, cite the node id in a comment (use the `figma-to-ui` skill). Sizes go into the scale functions as-is; never substitute the "nearest" colour token.
+- **Styling** (dna §8): theme tokens first; **hex only** (`#RRGGBB`/`#RRGGBBAA`, `withAlpha`); **every size through `horizontalScale` / `verticalScale` / `moderateScale` with the Figma value**, never a raw number, no spacing/typography token sets; **weight-by-family, never `fontWeight`**; copy is always `BaseText`; no inline `style={{}}`; no anonymous fns in JSX props (except per-iteration list closures). A colour literal or raw size in a screen/component is a defect (ESLint fails both) — one token per colour, matched by hex.
 - **Tappables use the shared `Pressable`**, never `react-native`'s (it has no pressed state). **Animation is Reanimated, never RN `Animated`** (thread hops via `scheduleOnRN`). **Every bottom sheet renders through the shared `BottomSheet` shell** (dna §8, §11b, §19).
 - **Low-memory phones first** (dna §11): most users are on 2–4 GB RAM Android phones — every screen must be smooth there. Virtualised lists (never a vertical list inside a vertical `ScrollView`; stable id keys), light rows, right-sized images, unmount off-screen video/maps, animate only `transform`/`opacity`, one shared double-tap guard on submit/pay buttons, test on a real low-end device with worst-case data.
 - **Media is sized dynamically** (dna §11a): width from `useWindowDimensions()` minus layout spacing, height from the contract's `aspectRatio` (fallback ratio constant) — never a hardcoded size or `height`. The shared image component takes the slot width as a required `renderWidthDp`. Bundled rasters are **WebP** (dna §8a).
 - **Accessibility** (dna §8c): every tappable has a role, a label when its text isn't enough (icon buttons), and its state; touch targets ≥ 44×44 (`hitSlop`); decorative images hidden; important changes announced; screens work at the largest system font (no app-wide `allowFontScaling={false}`, no fixed heights on text). Check new screens with TalkBack / VoiceOver.
-- **Edge-to-edge, gesture and 3-button navigation** (dna §7a): content and controls stay clear of the status bar and the navigation bar — insets from `react-native-safe-area-context`, never hardcoded; bottom-pinned bars pad `Math.max(insets.bottom, spacing.lg)`; inside a `Modal` use its own nested `SafeAreaProvider` (dna §19).
+- **Edge-to-edge, gesture and 3-button navigation** (dna §7a): content and controls stay clear of the status bar and the navigation bar — insets from `react-native-safe-area-context`, never hardcoded; bottom-pinned bars pad `Math.max(insets.bottom, verticalScale(16))`; inside a `Modal` use its own nested `SafeAreaProvider` (dna §19).
 - **Hardcoded data has one home** (dna §1a): static, no-API data → `src/constants/`; wire-shape fixtures for the `USE_MOCK` path → `src/mocks/` (schema-validated, loaded lazily). Never inline either in a component.
 - **TypeScript strict — no `any`, no `@ts-ignore`, no non-null `!`.** `type` not `interface`; no `enum` (unions / `as const`); `import type` for types; `??` not `||`; `async/await` with `Promise.all` for independent calls; never a fake id like `''`/`'0'`; components and hooks are arrow functions (dna §2). `@/` alias imports; barrel per folder — **except shared infrastructure, which imports leaf files** (dna §1); defensive access on API fields, normalised in the mapper.
 - **React & hooks** (dna §2a): derive values during render (no state-copying effects); user actions in event handlers, not effects; every listener/timer effect cleans up; reset state with `key`; never silence `exhaustive-deps` without a comment; never define a component inside another; subscribe low with one selector per value.
 - **Screens = UI only** — business logic belongs in hooks/services. Logic needed by two screens becomes one hook, not a copy.
-- **Component structure** (dna §1b): core building blocks in `components/core/<name>/<Name>.tsx` (one folder each); shared by 2+ screens in `components/common/`; used by one screen in `components/<area>/`; the screen itself in `screens/<Name>/<Name>Screen.tsx`. **Reuse first** — never use a React Native primitive (`Text`, `Pressable`/`Touchable*`, `Image`, `Modal` for a sheet, raw `TextInput`) when the project has a component for it; add a `variant` instead of a near-copy.
-- **State** (dna §5): a new persisted store MUST set `skipHydration:true`, be rehydrated in `App.tsx`'s `Promise.all`, carry an explicit `version` (+ `migrate` on any shape change), and use an **allow-list `partialize`** (never `...state`). **No token or password in a persisted store** — access token in memory, refresh credential in the Keychain (dna §23).
+- **Component structure** (dna §1b): every component used by 2+ screens in `components/core/<name>/<Name>.tsx` (one folder each, no `common/`); used by one screen in `components/<area>/`; the screen itself in `screens/<Name>/<Name>Screen.tsx`. **Reuse first** — never use a React Native primitive (`Text`, `Pressable`/`Touchable*`, `Image`, `Modal` for a sheet, raw `TextInput`) when the project has a component for it; add a `variant` instead of a near-copy.
+- **Every file has one place** (dna §1c): `hooks/ utils/ mappers/ schemas/ mocks/` hold only `shared/` + one folder per feature area, `services/` one folder per job; `constants/ store/ types/` stay flat. `__tests__/structure/srcLayout.test.js` fails CI otherwise.
+- **State** (dna §5): a new persisted store MUST set `skipHydration:true`, be rehydrated in `App.tsx`'s `Promise.all`, carry an explicit `version` (+ `migrate` on any shape change), use an **allow-list `partialize`** (never `...state`), and record read errors in `onRehydrateStorage`. **No token or password in a persisted store** — access token in memory, refresh credential in the Keychain (dna §23).
 - **Config is read ONLY via `getConfig(key)` / `useConfig(key)`**, at call time, never at module load. `ENV.*` outside the key-declaration file is a defect; never `Config.` directly. **`.env.*` is not a secret store** — every key compiles into the binary (dna §12).
 - **Links:** one parser for every source; `Linking.openURL` only via `openExternal` (scheme allow-list); never open your own domain externally; host checks never use `new URL()` (dna §10a, §22).
 - **One service module imports each third-party SDK**; init is idempotent and never blocks boot. Before adding a dependency, check you need it, its size, and (native) New Architecture + Android 16 KB support; remove unused ones; upgrade React Native on its own, one version at a time (dna §25).
@@ -55,7 +56,17 @@ No error, no failing test; they surface as "it just doesn't work". The full inde
 - **A GraphQL field/argument the live schema lacks rejects the whole operation**, and the mock path passes; **a 2xx doesn't prove a parameter was honoured** (dna §3a, §3b).
 - **Read config at call time, not module load** — a captured value keeps the first-launch default all session (dna §12).
 - **R8 strips `BuildConfig` in release** — every env value becomes `''` while the build succeeds (dna §21).
-- **Navigating to a tab from a pushed screen needs `navigate('Tabs', { screen: X })`** — the bare form type-checks and no-ops (dna §10).
+- **Navigating to a tab from a pushed screen needs `popTo('Tabs', { screen: X })`** (or `navigate(…, { pop: true })`) — the bare `navigate('X')` type-checks and no-ops, and without `pop` a second tab navigator is pushed over the screen (dna §10).
+- **`InteractionManager` no longer exists in React Native 0.87+** — `undefined` in release; use `requestIdleCallback` (dna §11).
+- **Android crashes on any activity recreation without `RNScreensFragmentFactory` in `MainActivity.onCreate`** — a font-size change does it; normal QA never does (dna §21).
+- **`react-native-worklets/plugin` must be the LAST Babel plugin**, and a worklet may call only worklets — both crash on a device while Jest passes (dna §11b).
+- **A sheet opened while another is closing never shows on iOS**; a `Modal` visible on its first render can be invisible on Android yet swallow touches (dna §19).
+- **`useThemeStyles` rebuilds only on the deps you list** — an unlisted `insets.bottom` leaves stale styles (dna §8).
+- **A `hitSlop` is cut at its parent's edges**, and `accessibilityRole="tabbar"` throws on Android (dna §8c).
+- **`allowBackup="false"` doesn't stop an Android 12+ device transfer** — `dataExtractionRules` must exclude every domain (dna §22).
+- **A lazy `require` alone still ships mock data in the release app** — Metro must resolve `src/mocks/` to an empty module (dna §1a).
+- **A `google-services.json` in `android/app/` serves every flavour** — test and production builds share one Firebase project (dna §21).
+- **`zod` 4 fails to bundle without `@babel/plugin-transform-export-namespace-from`**, while Jest passes (dna §29).
 - **Warm-start deep links are dead** without the iOS `AppDelegate` URL forwarders and Android `onNewIntent` + `setIntent` — cold start still works, so QA passes (dna §10a).
 - **`Linking.openURL` on a URL your own app claims loops back into the app** (iOS 14.2+) (dna §10a).
 - **Play App Signing re-signs the AAB** — SHA-restricted services and App Links fail only for store installs; register both fingerprints (dna §21).
@@ -83,6 +94,8 @@ yarn android:dev                 # run Android (dev variant)
 yarn lint --max-warnings=0       # eslint — the flag is what CI runs
 yarn typecheck                   # tsc --noEmit
 yarn test                        # jest
+yarn test:coverage               # jest --coverage, with the floor from jest.config.js (if CI is installed)
+yarn format:check                # prettier (if installed)
 yarn check:env                   # .env.* key parity with .env.example + APP_ENV matches filename
 ```
 
@@ -92,19 +105,19 @@ yarn check:env                   # .env.* key parity with .env.example + APP_ENV
 
 ```
 src/
-  components/   core/<name>/ (one folder per building block) · common/ (shared by 2+ screens)
+  components/   core/<name>/ (one folder per component used by 2+ screens)
                 sections/ · <area>/ (components for one screen, e.g. cart/, home/)
   screens/      <Name>/<Name>Screen.tsx + index.ts — the screen only
   navigation/   RootNavigator + typed ParamLists + link parser
-  hooks/        query + behaviour hooks (every hook has a test)
-  services/     boundary fetcher, queryClient, errors, one wrapper per SDK
+  hooks/        shared/ + <area>/ — query + behaviour hooks (every hook has a test)
+  services/     by job: boundary/ device/ app/ api/ analytics/ — one wrapper per SDK
   store/        Zustand stores + MMKV adapter
-  schemas/      Zod wire-shape schemas
-  mappers/      wire→view-model mappers (the firewall)
-  utils/        pure functions (every util has a test)
+  schemas/      shared/ + <area>/ — Zod wire-shape schemas
+  mappers/      shared/ + <area>/ — wire→view-model mappers (the firewall)
+  utils/        shared/ + <area>/ — pure functions (every util has a test)
   constants/    config keys + static data
-  mocks/        USE_MOCK wire-shape fixtures
-  theme/        design tokens
+  mocks/        shared/ + <area>/ — USE_MOCK wire-shape fixtures
+  theme/        colour tokens, fonts, scale functions (metrics.ts)
   types/        shared view-model + domain types
   assets/       images (WebP), fonts, svgs
 ```
@@ -128,7 +141,7 @@ Every folder has a barrel `index.ts`. Full anatomy: [`docs/tech-dna.md`](docs/te
 - **Screens = UI only** — business logic in hooks/services.
 - **Colors: hex only**, theme tokens preferred; `withAlpha` for alpha.
 - **Fonts: weight via family**, never `fontWeight`.
-- **Prefer `BaseText`** over raw `<Text>` for themed copy.
+- **Copy is always `BaseText`**, never raw `<Text>`.
 - **Map over `switch`** for type/`kind` dispatch.
 - **Defensive field access** on API-sourced fields; normalize in the mapper.
 - **Comments carry signal, not narration** — a `TODO`/`FIXME`, a known risk, a non-obvious constraint, or a traceability note (Figma node id). Never restate what the code does.

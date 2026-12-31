@@ -2,12 +2,12 @@
 description: 'Bugfix workflow — repro-first, minimal fix, regression test, PR. No feature ceremony.'
 ---
 
-You are fixing a bug. Follow these steps strictly — do not skip, do not add planning documents. Project commands: use the ones in `CLAUDE.md` → **Commands** (defaults: `yarn lint --max-warnings=0`, `yarn typecheck`, `yarn test`, `yarn check:env`). If `CLAUDE.md` doesn't list them, read `package.json` — never guess a script name.
+You are fixing a bug. Follow these steps strictly — do not skip, do not add planning documents. Project commands: use the ones in `CLAUDE.md` → **Commands** (defaults: `yarn lint --max-warnings=0`, `yarn typecheck`, `yarn test`, `yarn check:env`). Read every `.claude/rules/*.md` too, if the project has them. If `CLAUDE.md` doesn't list them, read `package.json` — never guess a script name.
 
 ## 1. REPRODUCE (mandatory — before touching any product code)
 
 - Write a **failing** unit/component test that captures the wrong behaviour, in `__tests__/` mirroring `src/`. The failing test IS the spec. Mock at the boundary (`@/services` / native), never internal modules.
-- If it isn't test-reproducible (purely visual/native): drive the real app with the `verify`/`run` skill (`yarn ios:dev` / `yarn android:dev`) and screenshot the wrong state.
+- If it isn't test-reproducible (purely visual/native): drive the real app with the `verify`/`run` and `device-qa` skills (`yarn ios:dev` / `yarn android:dev`) and screenshot the wrong state.
 - If you **cannot** reproduce: STOP. Report what you tried and observed. Never "fix" an unproven bug.
 
 ## 2. INVESTIGATE

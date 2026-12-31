@@ -17,8 +17,8 @@ provisional guess until the real contract lands.
 > components — `Pressable`, `Button`, the image component) exist in the project. On a
 > fresh scaffold some are stubs — build the missing primitive first (in
 > `src/components/core/<name>/`, tech-dna §1b), or adapt the names to your project. `src/theme` is always the source of truth
-> for token names; the tables in `references/conventions.md` are illustrative
-> starting values, not fixed law.
+> for colour names; the colour table in `references/conventions.md` is an
+> illustrative starting set, not fixed law.
 
 ## Inputs & prerequisites
 
@@ -45,14 +45,14 @@ and no provisional banners are written for the data-layer files.
 The skill never silently assumes anything it is not certain about. On any of the following:
 
 - Unclear section behavior or layout intent
-- A theme token that is missing or uncertain for a raw Figma value
+- A colour token that is missing or uncertain for a Figma colour
 - An undefined interaction or animation
 - An ambiguous wire-shape or data field
 - An unstated track or backend mode
 
 …the skill **pauses and asks the user a focused, specific question** before proceeding — **one question at a time**, as a single `AskUserQuestion` with 2–4 options (recommended first), waiting for each answer before the next. Never a list of questions at once. Answers and decisions are recorded in the feature's `spec.md` with the `doc` skill when the work belongs to a feature.
 
-Token gaps (Figma values with no matching theme token) and provisional-wire uncertainties
+Token gaps (Figma colours with no matching theme token) and provisional-wire uncertainties
 are raised as explicit questions during the work — they are not buried in the final summary.
 
 **No silent defaults.** If the track cannot be determined from the request, ask.
@@ -88,25 +88,25 @@ Creates a full vertical slice:
 
 | File                                             | Action                                                          |
 | ------------------------------------------------ | --------------------------------------------------------------- |
-| `src/schemas/<area>.ts`                          | New Zod schema for wire shape                                   |
-| `src/mappers/map<Screen>.ts`                       | New mapper — wire → view-model                                  |
-| `src/hooks/use<Screen>.ts`                       | New React Query hook                                            |
+| `src/schemas/<area>/<screen>.ts`                          | New Zod schema for wire shape                                   |
+| `src/mappers/<area>/map<Screen>.ts`                       | New mapper — wire → view-model                                  |
+| `src/hooks/<area>/use<Screen>.ts` | New fetcher + query options + hook, one file (tech-dna §1c)                                            |
 | `src/components/<area>/<Kind>Section.tsx`        | New section components (one per kind)                           |
 | `src/components/<area>/<area>SectionRegistry.ts` | `SectionRegistry` (kind → component map)                        |
 | `src/components/<area>/index.ts`                 | Barrel — export sections + registry                             |
 | `src/screens/<Name>/<Name>Screen.tsx` + `index.ts` | Screen entry point — the screen only; its components go in `src/components/<area>/` (tech-dna §1b) |
 | `src/navigation/RootNavigator.tsx`               | Add nav entry                                                   |
 | `src/navigation/types.ts`                        | Add param type                                                  |
-| `src/mocks/<area>.ts`                            | Typed fixture (mock mode) or sample-response fixture (api mode) |
-| `__tests__/hooks/use<Screen>.test.ts`            | Hook unit test                                                  |
-| `__tests__/mappers/map<Screen>.test.ts`            | Mapper unit test                                                |
+| `src/mocks/<area>/<screen>.ts`                            | Typed fixture (mock mode) or sample-response fixture (api mode) |
+| `__tests__/hooks/<area>/use<Screen>.test.ts`            | Hook unit test                                                  |
+| `__tests__/mappers/<area>/map<Screen>.test.ts`            | Mapper unit test                                                |
 | `__tests__/screens/<Name>/<Name>Screen.test.tsx`      | Screen loading / error / empty branch tests                     |
 
 ### Track 2: Rebuild existing screen
 
 1. Fetch new Figma node; compare sections against the existing `src/components/<area>/<area>SectionRegistry.ts`.
 2. For each section: **keep** (no change), **restyle** (update component only), **replace** (new component + registry swap), **add** (new), **remove** (delete + registry removal).
-3. Update `src/schemas/<area>.ts`, `src/mappers/map<Screen>.ts`, and the fixture to match changes.
+3. Update `src/schemas/<area>/<screen>.ts`, `src/mappers/<area>/map<Screen>.ts`, and the fixture to match changes.
 4. **Report exactly which files changed and why** (per CLAUDE.md "call out which files changed" rule).
 
 ### Track 3: Add one section
@@ -115,12 +115,12 @@ Touches exactly the minimum set:
 
 | File                                             | Action                                               |
 | ------------------------------------------------ | ---------------------------------------------------- |
-| `src/schemas/<area>.ts`                          | Add entry for the new `kind`                         |
-| `src/mappers/map<Screen>.ts`                       | Add mapper fn for the new `kind`                     |
+| `src/schemas/<area>/<screen>.ts`                          | Add entry for the new `kind`                         |
+| `src/mappers/<area>/map<Screen>.ts`                       | Add mapper fn for the new `kind`                     |
 | `src/components/<area>/<Kind>Section.tsx`        | New section component                                |
 | `src/components/<area>/index.ts`                 | Export the new component via the barrel              |
 | `src/components/<area>/<area>SectionRegistry.ts` | One new line — `'<kind>': <Kind>Section`             |
-| `src/mocks/<area>.ts`                            | Add fixture block for the new section                |
+| `src/mocks/<area>/<screen>.ts`                            | Add fixture block for the new section                |
 | `__tests__/`                                     | Mapper test + component render test for the new kind |
 
 ### Track 4: Standalone component
@@ -129,7 +129,7 @@ Creates a variant-driven component with no data layer:
 
 | File                                   | Action                        |
 | -------------------------------------- | ----------------------------- |
-| `src/components/core/<name>/<Name>.tsx` (app-agnostic) or `src/components/common/<Name>.tsx` (app-level, shared by 2+ screens) — tech-dna §1b | Component with `variant` prop |
+| `src/components/core/<name>/<Name>.tsx` (used by 2+ screens) or `src/components/<area>/<Name>.tsx` (one screen) — tech-dna §1b | Component with `variant` prop |
 | same folder: `styles.ts` (only if styles are split out) | `useThemeStyles` stylesheet   |
 | the folder's `index.ts`                | Export via barrel             |
 | `__tests__/components/<name>.test.tsx` | Render tests per variant      |
@@ -146,17 +146,19 @@ Use the Figma MCP to fetch the node. Pull: auto-layout → flexbox, text styles,
 spacing, typography, and asset exports. **The node specs are the source of truth** for every
 value; the screenshot is only for understanding the layout (tech-dna §9).
 
-### 2. Map to theme tokens — flag gaps
+### 2. Map colours to theme tokens, sizes to scale functions — flag gaps
 
-For every raw Figma value, find the token in `src/theme` (`spacing`, `typography`, `colors`)
-whose value **exactly** matches. Rules:
+- **Sizes:** every Figma size goes into `horizontalScale` / `verticalScale` / `moderateScale` with
+  its exact value (mapping table in `references/conventions.md` §1). There are no spacing or
+  typography tokens to match — never round to a neighbouring value.
+- **Colours:** find the token in `src/theme` whose hex **exactly** matches, whatever Figma names it.
+  No match → **ask the user** before adding a token, commented with the node id. Never silently use
+  the nearest one (tech-dna §9). Hex-only — no `rgba()`, no named colours.
+- **Fonts:** the family key carries the weight (`fonts.*`), never `fontWeight`.
+- **Check the Figma frame size** against the scale base in `src/theme/metrics.ts`. If they differ,
+  tell the user — every size will be off by that ratio.
 
-- Exact token match → use the token. No hardcoded values.
-- No exact match → **ask the user**: add a new token, or use the exact value with a node-id
-  comment. Never silently use the nearest token (tech-dna §9).
-- Hex-only for any colour (no `rgba()`, no named colours).
-
-Token gaps are surfaced as questions during this step, not listed only at the end.
+Colour-token gaps are surfaced as questions during this step, not listed only at the end.
 
 ### 3. Define view-model + decide wire shape
 
@@ -171,7 +173,7 @@ Then decide the wire shape:
 
 - Components receive view-model props; they contain no fetch logic.
 - Style via `useThemeStyles` + variant pattern (see `references/conventions.md`).
-- Reuse `src/components/core/` and `src/components/common/` before writing anything new, and never use a React Native primitive where the project has a component (tech-dna §1b). Close but not quite? Add a `variant`.
+- Reuse `src/components/core/` before writing anything new, and never use a React Native primitive where the project has a component (tech-dna §1b). Close but not quite? Add a `variant`.
 - CTAs go through the app's one link parser / link-handler hook (tech-dna §10a).
 - Media: width from the screen, height from `aspectRatio`; images take `renderWidthDp` (tech-dna §11a). Bottom-pinned UI respects the safe-area inset (tech-dna §7a); tappables have accessibility labels where the text isn't enough (tech-dna §8c).
 - Section dispatch uses the `SectionRegistry` map — **never a `switch`**.
@@ -181,9 +183,9 @@ Then decide the wire shape:
 
 **Mock mode (`USE_MOCK`):**
 
-- Commit a typed TypeScript fixture to `src/mocks/<area>.ts` (exported via `@/mocks`).
+- Commit a typed TypeScript fixture to `src/mocks/<area>/<screen>.ts` (never exported from a barrel — `src/mocks/` barrels stay empty, tech-dna §1c).
 - The fetch function branches on the `USE_MOCK` config key and loads the fixture lazily inside that branch (tech-dna §1a).
-- Mirror the pattern in `fetchPageSections.ts`.
+- Mirror the `fetchPageSections` pattern (tech-dna §3).
 
 **Api mode:**
 
@@ -194,8 +196,8 @@ Then decide the wire shape:
 
 Tests live under `__tests__/` mirroring `src/`. Required per CLAUDE.md:
 
-- `__tests__/mappers/map<Area>.test.ts` — mapper unit test
-- `__tests__/hooks/use<Area>.test.ts` — hook unit test
+- `__tests__/mappers/<area>/map<Screen>.test.ts` — mapper unit test
+- `__tests__/hooks/<area>/use<Screen>.test.ts` — hook unit test
 - `__tests__/screens/<Name>/<Name>Screen.test.tsx` — loading / error / empty branch
 - Any util touched by this work must have a test
 
@@ -215,9 +217,9 @@ The mapper is the firewall between the API's wire shape and the app's view-model
 
 **Provisional (flagged — changes are contained here when the real contract lands):**
 
-- Zod schema (`src/schemas/<area>.ts`)
-- Mapper function (`src/mappers/map<Screen>.ts`)
-- Fixture (`src/mocks/<area>.ts`)
+- Zod schema (`src/schemas/<area>/<screen>.ts`)
+- Mapper function (`src/mappers/<area>/map<Screen>.ts`)
+- Fixture (`src/mocks/<area>/<screen>.ts`)
 
 Every provisional file starts with:
 
@@ -237,7 +239,7 @@ registry, and their tests do not change. That is the firewall.
    confirm layout, spacing, colors, and typography match, and that nothing breaks `docs/tech-dna.md` §16 (Forbidden).
 5. Output a summary listing:
    - **Every file changed** (created / modified / deleted), with a one-line reason.
-   - **Token gaps** — any Figma value that had no matching theme token, and what was done.
+   - **Token gaps** — any Figma colour that had no matching theme token, and what was done.
    - **Provisional-wire flags** — all files carrying the `PROVISIONAL` banner, to be
      reconciled when the real contract lands.
 6. Docs updated proportionally (and only after the developer confirms):

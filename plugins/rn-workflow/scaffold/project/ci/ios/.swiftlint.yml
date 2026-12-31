@@ -1,0 +1,11 @@
+excluded:
+  - Pods
+  - build
+  - vendor
+
+disabled_rules:
+  - line_length
+  - trailing_whitespace
+  - identifier_name # RN bridge naming uses underscore prefixes
+
+reporter: github-actions-logging

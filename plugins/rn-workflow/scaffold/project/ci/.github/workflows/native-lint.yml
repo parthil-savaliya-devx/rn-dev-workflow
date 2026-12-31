@@ -1,0 +1,100 @@
+name: Native Lint
+
+on:
+  pull_request:
+    branches: [main] # <FILL IN — the branches PRs target>
+    paths:
+      - 'ios/**'
+      - 'android/**'
+      - '.github/workflows/native-lint.yml'
+      - '.github/swiftlint/**'
+  push:
+    branches: [main] # <FILL IN — the branches PRs target>
+    paths:
+      - 'ios/**'
+      - 'android/**'
+      - '.github/workflows/native-lint.yml'
+      - '.github/swiftlint/**'
+
+# CIS GitHub 1.7.1 — least privilege at workflow level
+permissions: read-all
+
+concurrency:
+  group: native-lint-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-24.04
+    outputs:
+      ios: ${{ steps.filter.outputs.ios }}
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: dorny/paths-filter@fbd0ab8f3e69293af611ebaee6363fc25e6d187d # v4.0.1
+        id: filter
+        with:
+          filters: |
+            ios:
+              - 'ios/**'
+              - '.github/swiftlint/**'
+              - '.github/workflows/native-lint.yml'
+            android:
+              - 'android/**'
+
+  swiftlint:
+    name: SwiftLint
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
+    runs-on: ubuntu-24.04
+    # The official SwiftLint image ships SourceKit (the static binary does not).
+    # .github/swiftlint/Dockerfile exports the report + exit code; replayed here.
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Lint
+        run: |
+          set -euo pipefail
+          docker buildx build -f .github/swiftlint/Dockerfile \
+            --output type=local,dest="$RUNNER_TEMP/swiftlint" ios
+          # Paths are relative to ios/; prefix them so annotations land on the diff.
+          sed 's#file=#file=ios/#' "$RUNNER_TEMP/swiftlint/report.txt"
+          exit "$(cat "$RUNNER_TEMP/swiftlint/exit-code")"
+
+  detekt:
+    name: Detekt (Kotlin)
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-24.04
+    # Job-level, not step-level: BOTH the install and the lint step interpolate
+    # the version, and a step-scoped env would expand to an empty string in the
+    # other one — silently producing `./detekt-cli-/bin/detekt-cli`.
+    env:
+      DETEKT_VERSION: 1.23.8
+      # Pinned so a swapped release asset fails the build instead of running.
+      # detekt publishes no .sha256, so this was computed from the artifact
+      # and must be re-derived whenever DETEKT_VERSION moves. Same pattern as
+      # jq / osv-scanner in ci.yml.
+      DETEKT_SHA256: ff9f9258879ff2ec4349114740221498afec46a85cf6302c9f80b06eb4429501
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Detekt CLI
+        run: |
+          set -euo pipefail
+          curl -sSLO "https://github.com/detekt/detekt/releases/download/v${DETEKT_VERSION}/detekt-cli-${DETEKT_VERSION}.zip"
+          echo "${DETEKT_SHA256}  detekt-cli-${DETEKT_VERSION}.zip" | sha256sum -c -
+          # jar (from the JDK above) instead of unzip — minimal images may lack unzip
+          jar xf "detekt-cli-${DETEKT_VERSION}.zip"
+          chmod +x "detekt-cli-${DETEKT_VERSION}/bin/detekt-cli"
+      - name: Lint
+        run: |
+          "./detekt-cli-${DETEKT_VERSION}/bin/detekt-cli" \
+            --input android \
+            --config android/detekt.yml \
+            --build-upon-default-config \
+            --excludes '**/build/**,**/.gradle/**'

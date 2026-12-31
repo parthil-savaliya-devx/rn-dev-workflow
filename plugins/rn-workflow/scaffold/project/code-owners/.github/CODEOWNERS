@@ -1,0 +1,13 @@
+# Code owners: GitHub asks them to review every PR that touches their files.
+# The LAST matching line wins, so a path below replaces the owners above it.
+# An owner needs write access to the repo, or GitHub ignores the line.
+
+* __OWNERS__
+
+# Sensitive paths: CI, env template, native config, saved state, API layer
+/.github/       __OWNERS__
+/.env.example   __OWNERS__
+/ios/           __OWNERS__
+/android/       __OWNERS__
+/src/store/     __OWNERS__
+/src/services/  __OWNERS__

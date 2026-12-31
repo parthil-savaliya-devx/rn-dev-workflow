@@ -1,0 +1,41 @@
+# gitleaks configuration for the secret scan: the blocking CI gate
+# (`Secret Scan (gitleaks)` in .github/workflows/ci.yml) and the
+# local pre-push hook (.husky/pre-push) share these rules.
+#
+# Both scan COMMITTED content only — CI scans a fresh checkout, which holds
+# the PR's final tracked files alone; pre-push scans each commit being
+# pushed. Gitignored files — `.env.<env>`, `node_modules`, build
+# output — are deliberately NOT allowlisted here: if one were ever committed,
+# this scan must catch it.
+#
+# Allowlisting is surgical on purpose. A broad path rule (`docs/`, `__tests__/`,
+# `src/mocks/`) would create somewhere a real secret could sit unnoticed, so
+# every entry below is structurally incapable of holding a credential. A NEW
+# finding is the scan working: assess it first, and add an entry only once it
+# is confirmed to be a non-secret. A `.gitleaksignore` file or an inline
+# `gitleaks:allow` comment is NOT an accepted exception route.
+
+title = "App secret scan"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Lockfile digests — content hashes of public packages, not credentials."
+paths = [
+  # CocoaPods writes a SPEC CHECKSUMS block of SHA-1 digests, one per pod: ~100
+  # hex strings shaped exactly like API keys.
+  '''ios/Podfile\.lock$''',
+  '''yarn\.lock$''',
+]
+
+[[allowlists]]
+description = "Named non-secrets, anchored to their surrounding line."
+# `regexTarget = "line"` so the surrounding context is REQUIRED to match. The
+# same bare value appearing anywhere else is still reported.
+regexTarget = "line"
+regexes = [
+  # Figma file keys quoted in feature docs. A file key is a document identifier,
+  # not a credential — access is governed by Figma permissions.
+  '''File key: `[A-Za-z0-9]{20,24}`''',
+]

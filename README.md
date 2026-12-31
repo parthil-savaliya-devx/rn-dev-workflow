@@ -96,7 +96,7 @@ flowchart TD
 | Layer | What it is | How you get it | Editable? |
 | ----- | ---------- | -------------- | --------- |
 | ⚙️ **Machinery** | `/feature`, `/fix`, `/doc:*`, the hooks, the skills, the doc templates | Installed as a **plugin** | ❌ Same for everyone — update centrally |
-| 🧬 **Content** | `CLAUDE.md`, `docs/tech-dna.md`, `docs/modules/` (feature docs), `docs/decisions/` (ADRs) | **Copied into your project** by `/init-dna`, then grows as you build | ✅ **It's yours** — edit per project |
+| 🧬 **Content** | `CLAUDE.md`, `docs/tech-dna.md`, `docs/modules/` (feature docs), `docs/decisions/` (ADRs) — and, if you say yes, lint rules, a structure test, a Jest setup, CI, git hooks and `.claude/rules/` | **Copied into your project** by `/init-dna`, then grows as you build | ✅ **It's yours** — edit per project |
 
 **In one line:** the plugin gives every project the same *engine*; the scaffold gives each project its own editable *rulebook*. 🏎️📖
 
@@ -125,10 +125,10 @@ flowchart TD
 ```
 /init-dna
 ```
-📥 Copies `CLAUDE.md` + a `docs/` folder into your repo, adds the safe-git permissions, and maps the workflow's command names to your real scripts. **Never overwrites** existing files and **never commits** — you review and commit it.
+📥 Copies `CLAUDE.md` + a `docs/` folder into your repo, adds the safe-git permissions, and maps the workflow's command names to your real scripts. Then it offers the ready-made project files **one group at a time**: lint + structure, test setup, Claude rules, git hooks, CI, Figma — and asks who the **code owner** is. **Never overwrites** existing files and **never commits** — you review and commit it.
 
 ### 4️⃣ Fill in the blanks
-🔍 Search `docs/tech-dna.md` and `CLAUDE.md` for `<FILL IN>` markers — add your backend, env keys, fonts, etc. The best-practice rules are already written.
+🔍 Search `docs/tech-dna.md` and `CLAUDE.md` for `<FILL IN>` markers — add your backend, Figma frame size, env keys, fonts, etc. The best-practice rules are already written.
 
 ### 5️⃣ Build things 🎉
 ```
@@ -150,7 +150,7 @@ You give **one command**. Claude walks the steps, the hooks check its work **on 
 | 📋 **Plan** | Reads the tech-DNA, your code, the Figma nodes and the API contract. Asks every open question **one at a time, with options**. Drafts the feature's `spec.md` + `build.md` — status **Draft**. | 📂 Doc check at the end of any turn that changed the docs | Answer each question · OK each write · **✋ Gate A: approve the spec** — you name the approver, status → **Approved** |
 | 🔨 **Build** | Tests first where there's logic, code on the tech-DNA patterns, a `testID` on every element, `build.md` checkboxes ticked — status **Building**. **Nothing is committed.** | 🧹 eslint after every edit · 🚧 confirm before `ios/` / `android/` · ✅ changed-file tests at the end of every turn | Answer if something new comes up — it's recorded as a new decision, never a silent change |
 | 🧪 **QA & Verify** | Green bar (lint · types · tests · env), drives the real app and screenshots every state, fresh-eyes review, fills the spec's **Proof** column, runs `/doc:check`. | 💡 a failed check → nudge to save the fix | **✋ Gate B: approve the change — only then is it committed** |
-| 🚢 **Ship** | Pushes, opens the PR with the docs + evidence, adds the PR link to the spec. | 💡 after the commit → nudge to save what was learned | **✋ Gate C: review the PR** · confirm the merge → status **Shipped** |
+| 🚢 **Ship** | Pushes, opens the PR with the docs + evidence, adds the PR link to the spec and sets it to **Shipped** in the same PR. | 💡 after the commit → nudge to save what was learned | **✋ Gate C: review the PR** |
 | 🧠 **Compound** | Saves non-obvious gotchas to memory; proposes a `/hookify` rule for a mistake that could repeat. | | |
 
 `/fix` runs the same way, just smaller: **repro test → root cause → minimal fix → green bar → you approve → commit**, and the bug is logged in that feature's spec → *Bugs fixed*. It pushes and opens the PR when you say so.
@@ -172,7 +172,7 @@ You give **one command**. Claude walks the steps, the hooks check its work **on 
 
 <br/>
 
-1. **📋 Plan** — explores your code (reusing `components/core/` and `components/common/` first), pulls the Figma specs, gets the API contract, and asks its questions **one at a time, with options** — edge cases included (empty, error, offline, double tap, large text, 3-button nav…). Writes the feature's `spec.md` + `build.md` once you OK them. → **you approve the spec** ✋
+1. **📋 Plan** — explores your code (reusing `components/core/` first), pulls the Figma specs, gets the API contract, and asks its questions **one at a time, with options** — edge cases included (empty, error, offline, double tap, large text, 3-button nav…). Writes the feature's `spec.md` + `build.md` once you OK them. → **you approve the spec** ✋
 2. **🔨 Build** — tests-first where there's logic, follows the tech-DNA. **Nothing is committed yet.**
 3. **🧪 QA & Verify** — lint (`--max-warnings=0`) + types + tests + env check, drives the real app and screenshots each state — 3-button nav, screen reader, largest font and a low-end Android included — then a fresh-eyes review. Device e2e runs only if you say yes, and only for this feature. → **you approve the change — only then is it committed** ✋
 4. **🚢 Ship** — pushes and opens the PR (docs + evidence included). → **you review** ✋
@@ -205,6 +205,18 @@ The setup command from Quick Start step 3. Completely safe — it only **adds**,
 - merges the safe-git and `.env` permissions into `.claude/settings.json`;
 - maps `lint`, `typecheck`, `test`, `check:env`, `ios:dev`, `android:dev` to your real scripts — adds alias scripts or writes your names into `CLAUDE.md`, your choice;
 - finds old in-repo copies of the hooks and offers to remove them, so nothing runs twice;
+- offers the ready-made project files, asking once per group and keeping your version of any file you already have:
+
+  | Group | What you get |
+  | ----- | ------------ |
+  | 🧹 **Lint + structure** | ESLint fails raw sizes, colour codes and `ENV.*` reads · scale functions · a test that fails when a file is in the wrong folder · the env check script |
+  | 🧪 **Test setup** | ready-made Jest mocks for the usual native libraries · mock data kept out of release builds · tests that fail when a backup, light-mode or portrait setting goes missing |
+  | 📐 **Claude rules** | `.claude/rules/` for structure, UI, testing, Figma, CMS, environment and team workflow · security rules |
+  | 🪝 **Git hooks** | lint on commit · secret scan on push |
+  | 🚦 **CI** (GitHub) | lint, types, tests + coverage, Prettier, secret scan, dependency audit · SwiftLint + Detekt for native changes |
+  | 🎨 **Figma** | `.mcp.json` — connects Claude to your designs for the whole team |
+
+- asks **who the code owner is** (you can skip it) and writes `.github/CODEOWNERS`, so GitHub asks them to review every PR;
 - lists every `<FILL IN>` slot left for you. It never commits.
 
 </details>
@@ -238,8 +250,8 @@ you ▸ /feature "add a wishlist screen"
    └─ shows you the change ........................... ✋ you approve → commit
 
 🚢 Ship
-   ├─ opens a PR with spec + tests + screenshots ....... ✋ you review
-   └─ you confirm the merge ............................ status: Shipped
+   ├─ opens a PR with spec + tests + screenshots ....... status: Shipped
+   └─ ✋ you review
 
 🧠 Compound
    └─ saved 1 gotcha to memory so it's never rediscovered
@@ -273,6 +285,8 @@ You never call these; they just happen in the background:
 - **`graphify`** — build a searchable knowledge graph of your codebase, so *"how does X work?"* is a fast query, not a grep marathon.
 - **`doc`** — the feature docs: one folder per feature, every question and decision with **who decided, who approved, when**. `/feature` and `/fix` use it automatically; `/doc:new`, `/doc:update`, `/doc:check` to use it directly. → [full section below](#-feature-docs--every-decision-on-record)
 - **`store-submit`** — verify an App Store Connect *and* Play Console submission against your actual code. `/store-submit` does both; scope it with `:ios` / `:android`. → [full section below](#-shipping--store-submit)
+- **`device-qa`** — check the real app from the terminal: logs, taps, screenshots, 3-button navigation, TalkBack, largest text, release builds.
+- **`api-probe`** — prove every field against the live API before building on it, so a mock can't hide a broken query.
 
 ### 🧬 The tech-DNA
 
@@ -280,10 +294,10 @@ The heart of it all — `docs/tech-dna.md`, a genome of copy-me patterns (§0–
 
 | Area | What it fixes in place |
 | ---- | ---------------------- |
-| 🏗️ **Structure** | folder anatomy · components in `core/` · `common/` · `components/<area>/` · reuse project components before React Native primitives |
+| 🏗️ **Structure** | folder anatomy · shared components in `core/`, the rest in `components/<area>/` · hooks, utils, mappers and schemas grouped by feature area · reuse project components before React Native primitives |
 | ✍️ **Code** | naming & TypeScript · React & hooks rules · forms & keyboard · error handling |
 | 🔌 **Data** | the boundary pipeline (timeout, Zod schema, mapper firewall) · contracts · React Query · Zustand + MMKV with versioned persisted stores |
-| 🎨 **UI** | theme tokens only · Figma precision · overlays & bottom sheets · accessibility (screen reader, large text) · **edge-to-edge** — nothing under the status bar or 3-button navigation |
+| 🎨 **UI** | colours from theme tokens · every size through a scale function with the Figma value · Figma precision · overlays & bottom sheets · accessibility (screen reader, large text) · **edge-to-edge** — nothing under the status bar or 3-button navigation |
 | ⚡ **Performance** | smooth on **2–4 GB RAM phones** · media sized by screen width + aspect ratio, never hardcoded · **Reanimated only** for animation · lists, images, bundle size |
 | 🔒 **Cross-cutting** | security · auth & session · permissions · SDKs · app lifecycle · release & native config · analytics & privacy |
 | ✅ **Process** | tests · docs in the same PR · **you approve before every commit** · lint with zero warnings · a release checklist · an index of **failures that are silent** (no error, no failing test) |
@@ -342,7 +356,7 @@ docs/modules/
 |---|----------|-----|------------|-------------|------|------|
 | D1 | An invalid code shows an inline error | Keeps the error next to the field | @dev | @lead | 2026-10-01 | Q1 |
 
-**Status** moves one way: **Draft** (questions being asked) → **Approved** (you approved the spec) → **Building** (code started) → **Shipped** (you confirmed the merge) → **Retired** (removed or replaced).
+**Status** moves one way: **Draft** (questions being asked) → **Approved** (you approved the spec) → **Building** (code started) → **Shipped** (the PR is open — set in that same PR) → **Retired** (removed or replaced).
 
 <details open>
 <summary><b>📏 The rules the doc skill never breaks</b></summary><br/>
@@ -356,13 +370,13 @@ docs/modules/
 
 </details>
 
-**How the docs stay up to date** — the workflow fills them in at each step, always after your OK:
+**How the docs stay up to date** — the workflow fills them in at each step, after your OK (only **Shipped** is set without asking):
 
 | When | What happens to the docs |
 | ---- | ------------------------ |
 | `/feature` → Plan | `spec.md` + `build.md` are created (**Draft**); Gate A → **Approved** |
 | `/feature` → Build | status **Building**; files, testIDs and plan checkboxes are filled in |
-| `/feature` → QA & Ship | the Proof column and Verification are filled; the PR link and a Changelog row are added |
+| `/feature` → QA & Ship | the Proof column and Verification are filled; the PR link and a Changelog row are added; opening the PR sets **Shipped** |
 | `/fix` | the bug becomes a row in that feature's *Bugs fixed* |
 | any turn that touched `docs/modules/` | 📂 the doc check runs — a broken format blocks *done* |
 
@@ -600,7 +614,7 @@ claude plugin update rn-workflow@rn-dev-workflow    # 2. install the new version
 ```
 Then **restart Claude Code** so the new hooks load. Step 1 alone does *not* update the plugin. Your `docs/` are untouched — only commands, hooks and skills refresh.
 
-New baseline rules don't reach a project that's already set up. Run `/init-dna` there and pick **diff against the current template** to pull them in.
+New baseline rules don't reach a project that's already set up. Run `/init-dna` there and pick **diff against the current template** to pull them in. **Coming from 0.7?** Sizes moved from tokens to scale functions and `components/common/` is gone — for a project already built the old way, keep its rules or plan that change as its own work.
 
 </td>
 <td width="50%" valign="top">
@@ -634,10 +648,13 @@ rn-dev-workflow/
     │   ├── figma-to-ui/            # Figma node → RN UI on the tech-DNA patterns
     │   ├── graphify/               # codebase knowledge graph
     │   ├── doc/                    # feature docs: templates/ (spec, build, READMEs) + scripts/doc-check.mjs
-    │   └── store-submit/           # App Store / Play submission review
+    │   ├── store-submit/           # App Store / Play submission review
+    │   ├── device-qa/              # checking the real app from the terminal
+    │   └── api-probe/              # proving fields against the live API
     └── scaffold/                   # ← what /init-dna copies into your project
         ├── CLAUDE.md               # hard rules · silent traps · commands · subsystem map
         ├── settings.snippet.json   # safe-git + .env permissions
+        ├── project/                # ready-made files, offered per group: lint-structure/ · test-setup/ · claude-rules/ · git-hooks/ · secret-scan/ · ci/ · figma/ · code-owners/
         └── docs/
             ├── README.md           # map of the docs
             ├── tech-dna.md         # the rulebook (§0–§29)

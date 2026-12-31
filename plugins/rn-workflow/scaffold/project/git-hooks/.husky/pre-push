@@ -1,0 +1,64 @@
+# Secret scan on the commits being pushed (gitleaks, config in .gitleaks.toml).
+#
+# Scans GIT CONTENT, not the working tree, and that is deliberate: your checkout
+# holds real values in gitignored files (.env.<env>), so a filesystem
+# scan would flag them on every push, and a hook people silence is worse than
+# no hook. Git mode sees only what is actually committed — which also means a
+# .env you DID commit by mistake is still caught.
+#
+# Skips with a notice when gitleaks isn't installed (brew install gitleaks).
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-push: gitleaks not installed — skipping the local secret scan."
+  echo "          Install with: brew install gitleaks"
+  exit 0
+fi
+
+# git feeds pre-push one line per ref: <local ref> <local sha> <remote ref> <remote sha>
+zero='0000000000000000000000000000000000000000'
+status=0
+
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  # Branch deletion — nothing being added, nothing to scan.
+  [ "$local_sha" = "$zero" ] && continue
+
+  if [ "$remote_sha" = "$zero" ]; then
+    # New branch: the remote has no baseline, so scanning `..` would cover the
+    # entire history and fail on anything already there. `--not --remotes` limits
+    # it to commits no remote branch contains — i.e. what this push actually adds.
+    range="$local_sha --not --remotes"
+  else
+    range="$remote_sha..$local_sha"
+  fi
+
+  # gitleaks exits 1 for EVERY failure — findings, an unreadable path, a
+  # malformed config — so the report is what tells them apart. Without this a
+  # broken config reports "a secret was found", which sends someone hunting for
+  # a credential that was never there.
+  report="$(mktemp)"
+  if ! gitleaks git --log-opts="$range" --config .gitleaks.toml --redact \
+      --no-banner --report-format json --report-path "$report"; then
+    if [ -s "$report" ]; then
+      status=1
+    else
+      echo "pre-push: gitleaks failed to run (no report written) — check .gitleaks.toml."
+      status=2
+    fi
+  fi
+  rm -f "$report"
+done
+
+if [ "$status" -eq 2 ]; then
+  echo "  The scan did not complete, so nothing was verified."
+  exit 1
+fi
+
+if [ "$status" -ne 0 ]; then
+  echo ""
+  echo "pre-push: a secret was found in the commits you are pushing."
+  echo "  Rotate the credential FIRST — rewriting the branch does not un-leak it"
+  echo "  once it has been shared — then remove it from the commit."
+  echo "  False positive? Add a justified entry to .gitleaks.toml (see its header)."
+  echo "  Genuinely need to bypass: git push --no-verify"
+  exit 1
+fi
