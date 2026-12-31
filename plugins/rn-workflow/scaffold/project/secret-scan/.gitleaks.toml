@@ -30,12 +30,16 @@ paths = [
 ]
 
 [[allowlists]]
-description = "Named non-secrets, anchored to their surrounding line."
-# `regexTarget = "line"` so the surrounding context is REQUIRED to match. The
-# same bare value appearing anywhere else is still reported.
+description = "Figma file keys in the docs — a document id, not a credential."
+# All of these must hold: the generic rule, one of these docs, and a line that
+# holds nothing but the key. The same value anywhere else is still reported.
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+  '''(^|/)docs/modules/.+\.md$''',
+  '''(^|/)\.claude/rules/figma\.md$''',
+]
 regexTarget = "line"
 regexes = [
-  # Figma file keys quoted in feature docs. A file key is a document identifier,
-  # not a credential — access is governed by Figma permissions.
-  '''File key: `[A-Za-z0-9]{20,24}`''',
+  '''^\s*(?:[-*]\s+)?File key: `[A-Za-z0-9]{22}`\s*$''',
 ]

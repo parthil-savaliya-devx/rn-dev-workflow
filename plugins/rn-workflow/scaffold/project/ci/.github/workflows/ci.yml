@@ -99,9 +99,14 @@ jobs:
             echo "::error::.gitleaks.toml is missing — refusing to scan under unknown rules"
             exit 1
           fi
+          if [ -n "$(git ls-files '.gitleaksignore' '**/.gitleaksignore')" ]; then
+            echo "::error::.gitleaksignore is not accepted — put a justified entry in .gitleaks.toml instead"
+            exit 1
+          fi
           rm -f gitleaks-report.json
           set +e
           ./gitleaks dir . --config .gitleaks.toml --redact --no-banner \
+            --ignore-gitleaks-allow \
             --report-format json --report-path gitleaks-report.json
           code=$?
           set -e

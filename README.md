@@ -95,7 +95,7 @@ flowchart TD
 
 | Layer | What it is | How you get it | Editable? |
 | ----- | ---------- | -------------- | --------- |
-| ⚙️ **Machinery** | `/feature`, `/fix`, `/doc:*`, the hooks, the skills, the doc templates | Installed as a **plugin** | ❌ Same for everyone — update centrally |
+| ⚙️ **Machinery** | `/feature`, `/fix`, `/review-pr`, `/doc:*`, the hooks, the skills, the doc templates | Installed as a **plugin** | ❌ Same for everyone — update centrally |
 | 🧬 **Content** | `CLAUDE.md`, `docs/tech-dna.md`, `docs/modules/` (feature docs), `docs/decisions/` (ADRs) — and, if you say yes, lint rules, a structure test, a Jest setup, CI, git hooks and `.claude/rules/` | **Copied into your project** by `/init-dna`, then grows as you build | ✅ **It's yours** — edit per project |
 
 **In one line:** the plugin gives every project the same *engine*; the scaffold gives each project its own editable *rulebook*. 🏎️📖
@@ -119,7 +119,7 @@ flowchart TD
 ```
 /plugin install rn-workflow@rn-dev-workflow
 ```
-✨ `/feature`, `/fix`, `/doc:*`, the hooks, and the skills are now available everywhere.
+✨ `/feature`, `/fix`, `/review-pr`, `/doc:*`, the hooks, and the skills are now available everywhere.
 
 ### 3️⃣ Scaffold the docs into your project *(once per project)*
 ```
@@ -150,10 +150,10 @@ You give **one command**. Claude walks the steps, the hooks check its work **on 
 | 📋 **Plan** | Reads the tech-DNA, your code, the Figma nodes and the API contract. Asks every open question **one at a time, with options**. Drafts the feature's `spec.md` + `build.md` — status **Draft**. | 📂 Doc check at the end of any turn that changed the docs | Answer each question · OK each write · **✋ Gate A: approve the spec** — you name the approver, status → **Approved** |
 | 🔨 **Build** | Tests first where there's logic, code on the tech-DNA patterns, a `testID` on every element, `build.md` checkboxes ticked — status **Building**. **Nothing is committed.** | 🧹 eslint after every edit · 🚧 confirm before `ios/` / `android/` · ✅ changed-file tests at the end of every turn | Answer if something new comes up — it's recorded as a new decision, never a silent change |
 | 🧪 **QA & Verify** | Green bar (lint · types · tests · env), drives the real app and screenshots every state, fresh-eyes review, fills the spec's **Proof** column, runs `/doc:check`. | 💡 a failed check → nudge to save the fix | **✋ Gate B: approve the change — only then is it committed** |
-| 🚢 **Ship** | Pushes, opens the PR with the docs + evidence, adds the PR link to the spec and sets it to **Shipped** in the same PR. | 💡 after the commit → nudge to save what was learned | **✋ Gate C: review the PR** |
+| 🚢 **Ship** | Pushes, opens the PR with the docs + evidence, adds the PR link to the spec and sets it to **Shipped** in the same PR. Then offers the **PR review**: five separate reviewers. | 💡 after the commit → nudge to save what was learned | Pick which findings to fix · OK the push · **✋ Gate C: review the PR** |
 | 🧠 **Compound** | Saves non-obvious gotchas to memory; proposes a `/hookify` rule for a mistake that could repeat. | | |
 
-`/fix` runs the same way, just smaller: **repro test → root cause → minimal fix → green bar → you approve → commit**, and the bug is logged in that feature's spec → *Bugs fixed*. It pushes and opens the PR when you say so.
+`/fix` runs the same way, just smaller: **repro test → root cause → minimal fix → green bar → code review → you approve → commit**, and the bug is logged in that feature's spec → *Bugs fixed*. It pushes and opens the PR when you say so.
 
 > [!IMPORTANT]
 > **Three rules hold at every step:**
@@ -175,7 +175,7 @@ You give **one command**. Claude walks the steps, the hooks check its work **on 
 1. **📋 Plan** — explores your code (reusing `components/core/` first), pulls the Figma specs, gets the API contract, and asks its questions **one at a time, with options** — edge cases included (empty, error, offline, double tap, large text, 3-button nav…). Writes the feature's `spec.md` + `build.md` once you OK them. → **you approve the spec** ✋
 2. **🔨 Build** — tests-first where there's logic, follows the tech-DNA. **Nothing is committed yet.**
 3. **🧪 QA & Verify** — lint (`--max-warnings=0`) + types + tests + env check, drives the real app and screenshots each state — 3-button nav, screen reader, largest font and a low-end Android included — then a fresh-eyes review. Device e2e runs only if you say yes, and only for this feature. → **you approve the change — only then is it committed** ✋
-4. **🚢 Ship** — pushes and opens the PR (docs + evidence included). → **you review** ✋
+4. **🚢 Ship** — pushes and opens the PR (docs + evidence included), then asks *"Review the PR now?"* — five separate reviewers check it, you pick what to fix, and it pushes the fixes after your OK. → **you review** ✋
 5. **🧠 Compound** — saves what it learned so it's never rediscovered.
 
 </details>
@@ -188,7 +188,7 @@ You give **one command**. Claude walks the steps, the hooks check its work **on 
 1. **🔬 Reproduce** it with a failing test first (no guessing). Can't reproduce it? It stops and tells you what it tried.
 2. **🔎 Investigate** — checks memory and the known silent traps, then states the root cause (`file:line` + blast radius). Not sure? It asks.
 3. **✂️ Fix** with the smallest possible change, then sweeps for the same bug elsewhere.
-4. **✅ Verify** — the green bar; before/after screenshots for a visual bug.
+4. **✅ Verify** — the green bar; before/after screenshots for a visual bug; then a fresh-eyes code review.
 5. **🚢 Ship** — logs the bug in the feature's spec (*Bugs fixed*: what broke, root cause, fix, who decided, who approved) and shows you the change → **you approve → it's committed**. It pushes and opens the PR when you say so.
 6. **🧠 Compound** — a non-obvious root cause goes to memory; a mistake that could repeat gets a `/hookify` rule.
 
@@ -251,11 +251,26 @@ you ▸ /feature "add a wishlist screen"
 
 🚢 Ship
    ├─ opens a PR with spec + tests + screenshots ....... status: Shipped
+   ├─ asks "Review the PR now?" → 5 separate reviewers → you pick the fixes → pushed on your OK
    └─ ✋ you review
 
 🧠 Compound
    └─ saved 1 gotcha to memory so it's never rediscovered
 ```
+
+</details>
+
+<details>
+<summary><b>🔎 <code>/review-pr</code> — five reviewers on the open PR</b></summary>
+
+<br/>
+
+`/feature` and `/fix` offer it as soon as the PR is open; run it yourself any time with `/review-pr` or `/review-pr 123`.
+
+1. **Five reviewers work separately, at the same time** — code · silent failures · tests · types · comments & docs. None sees the others' findings.
+2. **Every finding is checked** against the code, then shown as one list: must fix, should fix, optional.
+3. **You choose what to fix** → it fixes only that and runs the checks again.
+4. **You OK it → commit and push** to the same PR. It never approves or merges.
 
 </details>
 
@@ -642,7 +657,7 @@ rn-dev-workflow/
 ├── assets/                       # README images (banner, flow)
 └── plugins/rn-workflow/
     ├── .claude-plugin/plugin.json  # the plugin manifest
-    ├── commands/                   # /feature, /fix, /init-dna, /doc:(new|update|check), /store-submit(:ios|:android)
+    ├── commands/                   # /feature, /fix, /review-pr, /init-dna, /doc:(new|update|check), /store-submit(:ios|:android)
     ├── hooks/                      # the 5 guardrails + hooks.json; lib/ = the bounded runner (lock · memory cap · tree kill)
     ├── skills/
     │   ├── figma-to-ui/            # Figma node → RN UI on the tech-DNA patterns

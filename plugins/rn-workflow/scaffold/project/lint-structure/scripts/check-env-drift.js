@@ -19,8 +19,8 @@ const findTargets = root =>
     .filter(name => /^\.env\.[A-Za-z0-9_-]+$/.test(name) && name !== SOURCE)
     .sort();
 
-// indexOf rather than split('='): values legitimately contain '=' (query
-// strings, base64 tokens), and split would truncate them.
+// Only the first '=' splits a line: values legitimately contain '=' (query
+// strings, base64 tokens).
 //
 // The rest mirrors what dotenv and react-native-config's dotenv.gradle
 // actually accept, so the APP_ENV assertion below compares like with like: an
@@ -28,32 +28,50 @@ const findTargets = root =>
 // unquoted value trailed by an inline ' #' comment. Comparing the raw
 // remainder would reject APP_ENV="prod" and `APP_ENV=prod # note`, both of which
 // build correctly.
+//
+// A quoted value may span lines (a private key): those lines belong to the key
+// above. Any other line that isn't KEY=value is reported by number only, never
+// by content — it may be part of a secret.
 function parseEntries(file) {
-  return fs
-    .readFileSync(file, 'utf8')
-    .split('\n')
-    .map(l => l.trim())
-    .filter(l => l && !l.startsWith('#'))
-    .map(l => {
-      const i = l.indexOf('=');
-      if (i === -1) return [l.replace(/^export\s+/, ''), ''];
-      const key = l
-        .slice(0, i)
-        .replace(/^export\s+/, '')
-        .trim();
-      const raw = l.slice(i + 1).trim();
-      // A quoted value keeps its content verbatim, '#' included.
-      const quoted = /^(['"])([\s\S]*)\1$/.exec(raw);
-      const value = quoted ? quoted[2] : raw.replace(/\s+#.*$/, '').trim();
-      return [key, value];
-    });
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+  const entries = [];
+  const invalid = [];
+  for (let n = 0; n < lines.length; n += 1) {
+    const line = lines[n].trim();
+    if (!line || line.startsWith('#')) continue;
+    const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(
+      line,
+    );
+    if (!match) {
+      invalid.push(n + 1);
+      continue;
+    }
+    const [, key, raw] = match;
+    const quote = /^['"]/.exec(raw)?.[0];
+    if (quote && !raw.includes(quote, 1)) {
+      const end = lines.findIndex((l, at) => at > n && l.includes(quote));
+      if (end === -1) invalid.push(n + 1);
+      else n = end;
+      entries.push([key, '']);
+      continue;
+    }
+    // A quoted value keeps its content verbatim, '#' included.
+    const value = quote
+      ? raw.slice(1, raw.indexOf(quote, 1))
+      : raw.replace(/\s+#.*$/, '').trim();
+    entries.push([key, value]);
+  }
+  return { entries, invalid };
 }
 
 function checkEnvFiles({ root, source = SOURCE, targets = findTargets(root) }) {
-  const expected = new Set(
-    parseEntries(path.join(root, source)).map(([k]) => k),
-  );
   const errors = [];
+  const parse = name => {
+    const { entries, invalid } = parseEntries(path.join(root, name));
+    invalid.forEach(n => errors.push(`${name}:${n}: not a KEY=value line`));
+    return entries;
+  };
+  const expected = new Set(parse(source).map(([k]) => k));
   const warnings = [];
   if (targets.length === 0) {
     warnings.push(
@@ -62,8 +80,7 @@ function checkEnvFiles({ root, source = SOURCE, targets = findTargets(root) }) {
   }
 
   for (const target of targets) {
-    const file = path.join(root, target);
-    const entries = parseEntries(file);
+    const entries = parse(target);
     const actual = new Set(entries.map(([k]) => k));
     const missing = [...expected].filter(k => !actual.has(k));
     const extra = [...actual].filter(k => !expected.has(k));
@@ -78,9 +95,7 @@ function checkEnvFiles({ root, source = SOURCE, targets = findTargets(root) }) {
     if (actual.has('APP_ENV')) {
       const appEnv = entries.find(([k]) => k === 'APP_ENV')[1];
       if (appEnv !== expectedEnv) {
-        errors.push(
-          `${target}: APP_ENV is "${appEnv}", expected "${expectedEnv}"`,
-        );
+        errors.push(`${target}: APP_ENV must be "${expectedEnv}"`);
       }
     }
   }

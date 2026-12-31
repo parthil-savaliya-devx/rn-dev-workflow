@@ -29,13 +29,15 @@ You are fixing a bug. Follow these steps strictly — do not skip, do not add pl
 - Visual bug → re-screenshot the fixed state via the `verify` skill (layout/inset bugs: on both gesture and 3-button navigation); compare against the Figma node values (tech-dna — Figma → UI) or the prior look. Save before/after.
 - **e2e is NOT part of the mandatory fix check** and never auto-runs. Only if a spec already covers the affected screen, **ASK** the user whether to re-run just that one spec (default **No**, that spec only — never the whole suite). Never block on it.
 - If the bug touched a data path, exercise it once against the mock (`USE_MOCK`) to confirm the mapper/schema still validates.
+- **Fresh-eyes review** — same as `/feature`, on the uncommitted diff, once the checks above are green: dispatch a code-review agent **if one is installed** (e.g. `pr-review-toolkit:code-reviewer` or `feature-dev:code-reviewer`); otherwise do a deliberate fresh-eyes self-review pass against `docs/tech-dna.md`. Give it the root cause, and have it check that the fix removes the cause and not just the symptom. Fix what it finds in this change, keeping the diff minimal, and run the checks again.
 
 ## 5. SHIP
 
 - **Record the fix in the feature's docs** with the `doc` skill: a row in that feature's `docs/modules/<module>/<feature>/spec.md` → **6. Bugs fixed** (what broke, root cause, fix, Decided by = `git config user.name`, Approved by — asked, with git names as options — date, PR) plus a Changelog row. Show the rows and write only after the developer confirms. If the feature has no docs yet, ask whether to create them (`/doc:new`) or record the fix in the PR only.
 - If a decision/pattern changed as part of the fix, update `docs/` in the same change set (tech-dna — Documentation) — an ADR for a reversed decision, a `docs/tech-dna.md` addition for a new pattern, a `CLAUDE.md` → Traps line for a new silent failure.
-- **Present before committing** (tech-dna — Human verification precedes every commit): the root-cause paragraph, the uncommitted diff, the repro test (red → green), evidence (before/after screenshots for visual bugs) and the sibling-sweep result. **Wait for explicit approval**; fold requested changes into the same uncommitted set and present again.
+- **Present before committing** (tech-dna — Human verification precedes every commit): the root-cause paragraph, the uncommitted diff, the repro test (red → green), evidence (before/after screenshots for visual bugs), the sibling-sweep result and the review findings addressed. **Wait for explicit approval**; fold requested changes into the same uncommitted set and present again.
 - On approval, commit (conventional commit). Push and open the PR only when asked. PR body: **why** (the user-visible problem) and the root-cause paragraph, repro test name, evidence, sibling-sweep result. End with the repo's required trailer (see `CLAUDE.md`).
+- **Once the PR is open, ask right away:** **Review the PR now (Recommended)** or **Not now**. On *Review*, run the `review-pr` command's steps on this PR — five separate reviewers; it fixes only what the developer confirms, then commits and pushes after their yes.
 
 ## 6. COMPOUND
 

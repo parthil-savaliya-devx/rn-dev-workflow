@@ -10,7 +10,8 @@ paths:
 
 Use the `figma-to-ui` skill — `get_metadata` → `get_design_context`, exact values, cite the node id in a comment.
 
-- File key: `<FILL IN>` · frame size: `<FILL IN — e.g. 402 × 874; also the scale base in src/theme/metrics.ts>`
+- File key: `<FILL IN>`
+- Frame size: `<FILL IN — e.g. 402 × 874; also the scale base in src/theme/metrics.ts>`
 - Sections: `<FILL IN — area → node id, one per screen area>`
 - Colour variables: `<FILL IN — collection name → node id>`
 

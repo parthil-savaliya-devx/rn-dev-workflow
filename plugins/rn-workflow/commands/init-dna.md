@@ -2,7 +2,7 @@
 description: 'Set up a project — tech-DNA docs, settings, and (asked per group) lint rules, structure test, test setup, CI, git hooks and Claude rules, plus the code owners.'
 ---
 
-You are scaffolding the **rn-workflow tech-DNA** into the current project. The plugin ships the *machinery* (the `/feature`, `/fix` commands, the guardrail hooks, the `figma-to-ui`, `graphify`, `doc`, `store-submit`, `device-qa` and `api-probe` skills) — those are already active once the plugin is installed. This command copies in the *editable content* the project must own: `CLAUDE.md`, the `docs/` tree, the project-level settings snippet and — group by group, only on a yes — the ready-made project files that enforce the rules (lint, structure test, CI, git hooks, `.claude/rules/`).
+You are scaffolding the **rn-workflow tech-DNA** into the current project. The plugin ships the *machinery* (the `/feature`, `/fix`, `/review-pr` commands, the guardrail hooks, the `figma-to-ui`, `graphify`, `doc`, `store-submit`, `device-qa` and `api-probe` skills) — those are already active once the plugin is installed. This command copies in the *editable content* the project must own: `CLAUDE.md`, the `docs/` tree, the project-level settings snippet and — group by group, only on a yes — the ready-made project files that enforce the rules (lint, structure test, CI, git hooks, `.claude/rules/`).
 
 **Golden rule: never clobber.** This project may already have a `CLAUDE.md`, a `docs/` tree, or a `.claude/settings.json`. Copy-if-absent; for anything that already exists, report it and ask before overwriting or merging. The scaffold is a *starting point*, not a reset.
 
@@ -174,7 +174,7 @@ If a group is skipped, remove the claims it backs from `CLAUDE.md` and tech-dna 
 3. Copy `code-owners/.github/CODEOWNERS`, replace every `__OWNERS__` with the answer (`@username`, separated by spaces), show the file, and write it on a yes. If the project already has a `CODEOWNERS` (root, `.github/` or `docs/`), show it and ask whether it is still right; never replace it unasked.
 4. Tell the user two things: the file only *requests* a review until **Require review from Code Owners** is on in the branch's protection rules, and nobody can approve their own PR — so with one owner, that owner's PRs need a second person.
 
-**Last question — companion plugins.** Offer to enable `pr-review-toolkit`, `commit-commands` and `security-guidance` (all `@claude-plugins-official`) for the team, by adding them to `enabledPlugins` in `.claude/settings.json`. They give `/feature` its review agents and commit commands, and `security-guidance` reads `.claude/claude-security-guidance.md`.
+**Last question — companion plugins.** Offer to enable `pr-review-toolkit`, `commit-commands` and `security-guidance` (all `@claude-plugins-official`) for the team, by adding them to `enabledPlugins` in `.claude/settings.json`. They give `/feature` and `/review-pr` specialised review agents (both work without them) and commit commands, and `security-guidance` reads `.claude/claude-security-guidance.md`.
 
 ### 7. Report + hand off the placeholders
 

@@ -36,7 +36,7 @@ Run `/feature "<name>"` to build a feature in one session:
 1. **Plan** — explore read-only, pull Figma node specs (via the `figma-to-ui` skill), get the contract, ask the clarifying questions **one at a time, each with options**, and persist the feature's docs with the `doc` skill: `docs/modules/<module>/<feature>/spec.md` (what & why) + `build.md` (how). **▸ Gate A: spec approval** — the approver's name is recorded and the status becomes Approved.
 2. **Build** — logic-first TDD; the data path through the pipeline; token colours and scaled sizes; a `testID` on every interactive/landmark element. **Nothing is committed** — the change stays uncommitted until Gate B.
 3. **QA & Verify** (feature-scoped) — Jest+RTL branch/interaction tests, a green `yarn lint --max-warnings=0 && yarn typecheck && yarn test && yarn check:env`, driving the real app with a screenshot per designed state, a fresh-eyes review, and the docs diff. Device e2e is ask-first, scoped to the one feature spec, never automatic. **▸ Gate B: QA report + change approval — the commit gate.** The change is committed only after you approve it.
-4. **Ship** — after Gate B: push and open the PR with the evidence bundle; the spec becomes **Shipped** as that PR's last commit. **▸ Gate C: PR review.**
+4. **Ship** — after Gate B: push and open the PR with the evidence bundle; the spec becomes **Shipped** in that same PR. Then it asks whether to review the PR: `/review-pr` runs five separate reviewers, fixes what you confirm, and pushes after your yes. **▸ Gate C: PR review.**
 5. **Compound** — non-obvious discoveries → memory; recurring mistakes → a `/hookify` rule; new patterns → the DNA.
 
 ### `/fix` — repro-first, minimal diff
