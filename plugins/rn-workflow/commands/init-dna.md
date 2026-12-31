@@ -75,6 +75,28 @@ If any match, the plugin's copy of that hook steps aside (so a check never runs 
 
 Never change the hooks block without that answer. Show the before/after of the `hooks` block.
 
+**Set the plugin up for this project, not only this machine.** Check where it is installed:
+
+```bash
+claude plugin list
+grep -n -E "rn-workflow@|rn-dev-workflow" .claude/settings.json 2>/dev/null || echo "not set up for this project"
+```
+
+If the project's `settings.json` doesn't enable it, ask **one** question:
+
+- **For this project (Recommended)** — the repo itself says it uses this workflow, so the whole team uses the same one. Run both commands from the project root; they add to `.claude/settings.json` and keep what is there. Show the resulting diff.
+
+  ```bash
+  claude plugin marketplace add parthil-savaliya-devx/rn-dev-workflow --scope project
+  claude plugin install rn-workflow@rn-dev-workflow --scope project
+  ```
+
+  Tell the user to commit `.claude/settings.json`, and that **each teammate runs the install command once per clone**: the file turns the plugin on but doesn't download it. Someone who doesn't want it sets it to `false` in their own `.claude/settings.local.json`.
+
+- **Only on my machine** — change nothing.
+
+If a command fails, show its output and give the user the command to run; don't write the keys by hand. A global copy may stay as it is: never uninstall it yourself, only mention `claude plugin uninstall rn-workflow@rn-dev-workflow --scope user` for a user who wants it in chosen projects only.
+
 ### 4. If `CLAUDE.md` already existed
 
 Don't overwrite it. Instead, open `${CLAUDE_PLUGIN_ROOT}/scaffold/CLAUDE.md`, and propose merging its **Hard Rules** index and the **link to `docs/tech-dna.md`** into the project's existing `CLAUDE.md` — show the diff and let the user approve. The rest of their `CLAUDE.md` (subsystem map, project specifics) stays as-is.
@@ -178,7 +200,7 @@ If a group is skipped, remove the claims it backs from `CLAUDE.md` and tech-dna 
 
 ### 7. Report + hand off the placeholders
 
-Print a summary: files created, files skipped, the settings merge result, which groups were installed or skipped, who the code owners are (or that this was skipped), and the result of the checks you ran. Then list the `<FILL IN …>` placeholders the user must complete — grep for them so the list is exact:
+Print a summary: files created, files skipped, the settings merge result, whether the plugin is set up for the project or only this machine, which groups were installed or skipped, who the code owners are (or that this was skipped), and the result of the checks you ran. Then list the `<FILL IN …>` placeholders the user must complete — grep for them so the list is exact:
 
 ```bash
 grep -rn "FILL IN" ./CLAUDE.md ./docs ./.claude/rules ./.github ./src/theme ./jest.setup.js 2>/dev/null || echo "no FILL IN markers found"

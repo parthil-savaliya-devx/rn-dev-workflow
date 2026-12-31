@@ -45,11 +45,14 @@ It's a private [Claude Code](https://claude.com/claude-code) **plugin marketplac
 ### ⚡ TL;DR — the whole thing in 5 lines
 
 ```bash
-/plugin marketplace add parthil-savaliya-devx/rn-dev-workflow   # 1. add      (once per machine)
-/plugin install rn-workflow@rn-dev-workflow                     # 2. install  (once per machine)
-/init-dna                                                       # 3. scaffold (once per project)
-/feature "add a wishlist screen"                                # 4. build 🎉 (asks · documents · tests · PRs)
-/store-submit                                                   # 5. ship 🛫
+# in a terminal, inside your project folder
+claude plugin marketplace add parthil-savaliya-devx/rn-dev-workflow --scope project   # 1. add
+claude plugin install rn-workflow@rn-dev-workflow --scope project                     # 2. install for this project
+
+# then in Claude Code
+/init-dna                           # 3. scaffold (once per project)
+/feature "add a wishlist screen"    # 4. build 🎉 (asks · documents · tests · PRs)
+/store-submit                       # 5. ship 🛫
 ```
 
 ---
@@ -110,16 +113,27 @@ flowchart TD
 
 </div>
 
-### 1️⃣ Add the marketplace *(once per machine)*
-```
-/plugin marketplace add parthil-savaliya-devx/rn-dev-workflow
+Run steps 1 and 2 in a terminal, **inside your project folder**.
+
+### 1️⃣ Add the marketplace to the project
+```bash
+claude plugin marketplace add parthil-savaliya-devx/rn-dev-workflow --scope project
 ```
 
-### 2️⃣ Install the plugin *(once per machine)*
+### 2️⃣ Install the plugin for the project
+```bash
+claude plugin install rn-workflow@rn-dev-workflow --scope project
 ```
-/plugin install rn-workflow@rn-dev-workflow
-```
-✨ `/feature`, `/fix`, `/review-pr`, `/doc:*`, the hooks, and the skills are now available everywhere.
+✨ `/feature`, `/fix`, `/review-pr`, `/doc:*`, the hooks, and the skills now work **in this project only**. Both commands write to the project's `.claude/settings.json`: commit that file, so the project itself says which workflow it uses. Restart Claude Code after installing.
+
+👥 **Each teammate** opens the project in Claude Code once and trusts the folder, then runs step 2 there, once per clone. The committed file turns the plugin on for them but doesn't download it. If step 2 can't find the marketplace, run step 1 first.
+
+<details>
+<summary>Want it in all your projects instead?</summary><br/>
+
+Leave out `--scope project` in both commands. That installs it for you on this machine only; nothing is saved in the repo, so teammates don't get it.
+
+</details>
 
 ### 3️⃣ Scaffold the docs into your project *(once per project)*
 ```
@@ -627,7 +641,7 @@ Get the latest machinery — **two steps**, in a terminal:
 claude plugin marketplace update rn-dev-workflow   # 1. fetch the latest catalog
 claude plugin update rn-workflow@rn-dev-workflow    # 2. install the new version
 ```
-Then **restart Claude Code** so the new hooks load. Step 1 alone does *not* update the plugin. Your `docs/` are untouched — only commands, hooks and skills refresh.
+Installed for the project? Run step 2 in the project folder and add `--scope project`; each teammate does this on their own machine. Then **restart Claude Code** so the new hooks load. Step 1 alone does *not* update the plugin. Your `docs/` are untouched — only commands, hooks and skills refresh.
 
 New baseline rules don't reach a project that's already set up. Run `/init-dna` there and pick **diff against the current template** to pull them in. **Coming from 0.7?** Sizes moved from tokens to scale functions and `components/common/` is gone — for a project already built the old way, keep its rules or plan that change as its own work.
 
@@ -687,6 +701,13 @@ rn-dev-workflow/
 ## ❓ FAQ & troubleshooting
 
 <details>
+<summary><b>I installed it globally before. How do I move it to project level?</b></summary><br/>
+
+In the project folder, run Quick Start steps 1 and 2 (with `--scope project`), or run `/init-dna` and say yes when it asks. Do this in every project that should keep the workflow. Then remove the global copy with `claude plugin uninstall rn-workflow@rn-dev-workflow --scope user` — after that, projects without their own install no longer have it.
+
+</details>
+
+<details>
 <summary><b>Do I need to run <code>/init-dna</code> in every project?</b></summary><br/>
 Yes — once per project. It's what gives each repo its own editable rulebook.
 </details>
@@ -708,7 +729,7 @@ No. <code>/feature</code> and <code>/fix</code> write them automatically, but <c
 
 <details>
 <summary><b>The commands don't show up after installing.</b></summary><br/>
-Make sure both steps ran: <code>/plugin marketplace add …</code> <em>then</em> <code>/plugin install rn-workflow@rn-dev-workflow</code>. Commands are namespaced — try <code>/rn-workflow:feature</code> if bare <code>/feature</code> clashes with something else.
+Make sure both install steps ran inside this project's folder, and that you restarted Claude Code. <code>claude plugin list</code> shows whether the plugin is on, and at which scope. Commands are namespaced — try <code>/rn-workflow:feature</code> if bare <code>/feature</code> clashes with something else.
 </details>
 
 <details>

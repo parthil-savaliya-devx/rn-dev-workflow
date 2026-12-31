@@ -9,7 +9,7 @@
       "name": "rn-workflow",
       "source": "./plugins/rn-workflow",
       "description": "React Native AI dev workflow — /feature + /fix commands, /doc feature docs, guardrail hooks (protect-native, post-edit eslint, stop-test, doc-check, auto-learn), figma-to-ui + graphify + doc + store-submit + device-qa + api-probe skills, and /init-dna to set up a project: tech-DNA docs, lint rules, structure test, CI and git hooks.",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "author": {
         "name": "parthil-savaliya-devx"
       }

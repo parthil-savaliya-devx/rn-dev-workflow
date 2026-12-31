@@ -1,7 +1,7 @@
 {
   "name": "rn-workflow",
   "displayName": "RN Dev Workflow",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "React Native AI dev workflow: /feature + /fix + /review-pr commands, /doc feature docs (questions, decisions with who/when, requirements, edge cases), /store-submit submission review (iOS + Android), guardrail hooks, figma-to-ui + graphify + device-qa + api-probe skills, and /init-dna to set up the tech-DNA docs plus lint, structure test, CI and git hooks.",
   "author": {
     "name": "parthil-savaliya-devx"
